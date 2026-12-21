@@ -96,6 +96,11 @@ output { font-size: .88rem; color: var(--green) }
 .danger { background: #fff1eb }
 [aria-invalid=true] { border-color: #983b2d }
 dd,#confirmAction p { white-space: pre-wrap }
+#confirmAction.sideBySide[open] { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px }
+#confirmAction.sideBySide :is(h2,p) { grid-column: 1 / -1; margin: 0 }
+#confirmAction.sideBySide button { margin-top: 6px; min-height: 48px }
+#confirmAction.sideBySide .primary { grid-column: 2; grid-row: 3 }
+#confirmAction.sideBySide .close { grid-column: 1; grid-row: 3 }
 dd { margin: 0 0 10px; font-weight: 600 }
 dl { margin-top: 0 }
 .contact { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px }
@@ -138,8 +143,10 @@ dl { margin-top: 0 }
 #services input:checked + span { background: var(--green); color: white; font-weight: 700 }
 #services input:focus-visible + span { outline: 2px solid #ba6329; outline-offset: 1px }
 #slots button,#durations button { min-height: 44px }
+#allHours { width: 100%; color: var(--green); min-height: 44px; margin: -6px 0 4px; font-size: .9rem }
 #slots button { background: #e7f3ed; color: var(--green); font-size: 1rem; font-variant-numeric: tabular-nums }
-#slots [aria-haspopup=dialog] { background: #f1f1ef; text-decoration: line-through; color: #696d69 }
+.struck { text-decoration: line-through }
+#slots [aria-haspopup=dialog] { background: #f1f1ef; color: #696d69 }
 #slotInfo { max-height: 76dvh; padding: 0 16px 16px }
 #slotReasons p { margin: 0; padding: 10px; background: #f1f1ef; border-radius: 12px }
 #slotReasons section { margin-top: 8px; padding: 12px; background: #f3f7fa; border-left: 3px solid #286595; border-radius: 8px; font-size: .92rem }
@@ -148,7 +155,8 @@ dl { margin-top: 0 }
 .key { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: .75rem; color: var(--muted); margin-top: 10px }
 .key span::before { content: ""; display: inline-block; width: 10px; height: 10px; background: #c7e6d6; border-radius: 3px; margin-right: 4px }
 .key span:nth-child(2)::before { background: #b7bcb8 }
-.key span:last-child::before { background: var(--green) }
+.key span:last-of-type::before { background: var(--green) }
+.key .struck { color: var(--green) }
 .sectionTitle { border-top: 1px solid #dee8e1; margin-top: 18px; padding-top: 16px; font-size: 1rem }
 @media (max-width: 480px) {
   #editor { width: calc(100% - 12px); max-width: 100%; height: calc(100dvh - 16px); max-height: 100dvh; border: none; padding: env(safe-area-inset-top) 12px max(16px,env(safe-area-inset-bottom)) }
@@ -171,7 +179,7 @@ dl { margin-top: 0 }
 .summary .card,.daily > .card { width: 100%; margin-top: 5px; padding: 8px 10px; gap: 1px 6px; font-size: .92rem }
 .summary .card small { font-size: .75rem }
 .daily h3 { margin-top: 12px; font-size: 1rem }
-.timeline { position: relative; margin: 20px 0 20px 52px; height: 896px; background: #eaf4ed; border-radius: 12px }
+.timeline { position: relative; margin: 20px 0 20px 52px; height: calc(var(--hours) * 64px); background: #eaf4ed; border-radius: 12px }
 .timeline time { position: absolute; right: calc(100% + 9px); transform: translateY(-50%); color: var(--muted); font-size: .8rem; font-weight: 600; font-variant-numeric: tabular-nums }
 .timeline button { position: absolute; width: 100%; left: 0; min-height: 0; overflow: hidden; border-radius: 0 }
 .timeline button:focus-visible { z-index: 1 }

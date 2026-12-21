@@ -7,10 +7,10 @@
   <meta name="theme-color" content="#116452">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/paw-192.png">
-  <link rel="stylesheet" href="./style.css" integrity="sha256-DxEGdgjBCkuYXU/c3qpt+lcWoFT/Kf59bNCWM1mAKCI= sha256-XEmZN/7kiGHfKxN4cPqIpY3hPbMWWO1fsIt3KdBAc9Q=">
+  <link rel="stylesheet" href="./style.css" integrity="sha256-5caPscdDVXWOshYIJF2E9fCHvWFVj7mwE0cZ3TZIjfY= sha256-ykUGkUlXm660Xyh7HZGOk8ieBkj3p91gzwWoKFfuMsM=">
   <script defer src="./storage.js" integrity="sha256-uRALSg1ofaWyreI/4hLwr3dnnDPZvlCTqfpqqSZruKg= sha256-TPcfpHLRTuWb4ONojC/p/vHd4lz1P+pjKjvAJsJJg6Q="></script>
-  <script defer src="./appointments.js" integrity="sha256-vN8N6CO7A0/tjdRrG9UsPvok/N6aUcFRDTLuvnTvajA= sha256-BuK9blF6qRTGri5awC7Y+K7ofUeNuR/ci5/SMU8T9y8="></script>
-  <script defer src="./calendar.js" integrity="sha256-UmAoGiTSfhDU70hgZDF5ZRP951sWUVD9azvtTCcqGC8= sha256-q4ToFA6Q9s/5C/jVWQftYrXUEe6THFEQO2I4D0IjzrA="></script>
+  <script defer src="./appointments.js" integrity="sha256-VUIeJfTEkmVgaCtvavh0WY1QQpl+rFb9Dz2yw5ISkmI= sha256-uqdmTLm+A3wuuFdIAlz5edhx4KyGvrPiVUssPe7zjdQ="></script>
+  <script defer src="./calendar.js" integrity="sha256-oCkQgR8RSBtRncBHxQEYhHrmou5vVllMhumzFuH8gak= sha256-1pz5L4gaYyySwcw9nnkNRSN9Yc22icyYpxyUYdI0JeM="></script>
   <script defer src="./backup.js" integrity="sha256-pifGzZezstO40M/zUzse30UF6F/0UlUzjJ5nOloW71I= sha256-I2GLUtKFEHUjqazbvIXd7oX+R7q/0WmPVYDUUffpHvQ="></script>
   <script defer src="./offline.js" integrity="sha256-0G4RSj5kE71r6jO52U/hsNHiJmtzWw1B7dBn5mMJ41M= sha256-RsrAeuzOuYvvICq9GMHCrX3g6TJGUVlbKH1/B8rhJu0="></script>
   <script defer src="./customers.js" integrity="sha256-LNUg6RTD3BgISE4TMw3MUN8sSYz4sLp7h0vghvEU7iI= sha256-heb3COAQvX0oNXiG3N+g7ZP2T+HWCFyykzNEfCmmTm4="></script>
@@ -27,7 +27,7 @@
       </g>
     </svg>
     <div><h1 lang="en">The Groom Room</h1><p>Ημερολόγιο ραντεβού</p></div>
-    <small>v0.9.1</small>
+    <small>v0.9.2</small>
   </header>
   <main>
     <section class="week" aria-label="Εβδομάδα">
@@ -119,8 +119,11 @@
         <button type="button" value="180">3 ώρες</button>
       </div>
       <output id="finish" aria-live="polite"></output>
+      <button type="button" id="allHours" aria-controls="slots" aria-expanded="false">Όλες οι ώρες</button>
       <div id="slots" aria-label="Επιλογή ώρας έναρξης"></div>
-      <div class="key"><span>Διαθέσιμη</span><span>Μη διαθέσιμη</span><span>Επιλογή</span></div>
+      <div class="key"><span>Διαθέσιμη</span><span>Μη διαθέσιμη</span><span>Επιλογή</span>
+        <div><b class="struck">Ώρα</b> Επιλέξιμη με λήξη εκτός ωραρίου</div>
+      </div>
       <h3 class="sectionTitle">Στοιχεία ραντεβού</h3>
       <div id="linkPanel">
         <label>Σύνδεση με πελάτη (προαιρετικά)<input type="search" id="linkQuery" placeholder="Όνομα, τηλέφωνο ή κατοικίδιο"></label>

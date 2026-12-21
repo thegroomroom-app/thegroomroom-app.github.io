@@ -79,16 +79,23 @@ function renderAgenda(start) {
 function renderTimeline(section, active) {
   const timeline = document.createElement('div');
   timeline.className = 'timeline';
-  const scale = 100 / (closing - opening);
+  let from = opening;
+  let until = closing;
+  for (const a of active) {
+    from = Math.min(from, Math.floor(a.start / 60) * 60);
+    until = Math.max(until, Math.ceil((a.start + a.duration) / 60) * 60);
+  }
+  timeline.style.setProperty('--hours', (until - from) / 60);
+  const scale = 100 / (until - from);
   function place(node, start, end) {
-    node.style.top = (start - opening) * scale + '%';
+    node.style.top = (start - from) * scale + '%';
     node.style.height = (end - start) * scale + '%';
     timeline.append(node);
   }
-  for (let t = opening; t <= closing; t += 60) {
+  for (let t = from; t <= until; t += 60) {
     const label = document.createElement('time');
     label.textContent = clockTime(t);
-    label.style.top = (t - opening) * scale + '%';
+    label.style.top = (t - from) * scale + '%';
     timeline.append(label);
   }
 
@@ -107,14 +114,10 @@ function renderTimeline(section, active) {
   }
 
   const extra = [];
-  let cursor = opening;
+  let cursor = from;
   for (const a of active) {
-    const start = Math.max(opening, a.start);
-    const end = Math.min(closing, a.start + a.duration);
-    if (end <= start) {
-      extra.push(a);
-      continue;
-    }
+    const start = a.start;
+    const end = start + a.duration;
     freeSpace(cursor, start);
     const card = appointmentCard(a);
     card.setAttribute('aria-label', [interval(a), a.pet, a.customer, a.service, statusLabels[a.status]].join(', '));
@@ -126,7 +129,7 @@ function renderTimeline(section, active) {
     place(card, start, end);
     cursor = Math.max(cursor, end);
   }
-  freeSpace(cursor, closing);
+  freeSpace(cursor, until);
   section.append(timeline);
   if (extra.length) appendText(section, 'h3', 'Λεπτομέρειες ραντεβού');
   extra.forEach(a => section.append(appointmentCard(a)));

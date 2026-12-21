@@ -44,7 +44,7 @@ async function testServices(browser, url) {
   await context.setOffline(true);
   assert((await page.goto(url)).fromServiceWorker());
   await page.waitForSelector('#create:enabled');
-  assert.equal(await page.innerText('header small'),'v0.9.1');
+  assert.equal(await page.innerText('header small'),'v0.9.2');
   assert.deepEqual(await page.evaluate(() => snapshot()),before);
   await page.locator('#agenda .free').first().tap();
   assert.equal(await page.inputValue('#booking [name=duration]'),'');
@@ -79,6 +79,153 @@ async function testServices(browser, url) {
   assert((await page.innerText('#historyList')).includes('Καλλωπισμός'));
   await context.close();
   console.log('PASS 1c97a43 offline upgrade, touch controls, empty defaults, exact history preservation and service-only change');
+}
+
+async function testHours(browser, url) {
+  const context = await browser.newContext({viewport:{width:320,height:640},hasTouch:true});
+  context.setDefaultTimeout(8000);
+  const previous = await context.newPage();
+  release = new Map([...current.keys()].map(f => [f, execFileSync('git',['show','cc56aa1:' + f],{cwd:root})]));
+  await previous.goto(url);
+  await previous.waitForFunction(() => !!navigator.serviceWorker.controller);
+  assert.equal(await previous.innerText('header small'),'v0.9.1');
+  async function draft(page, pet, start, duration='60') {
+    await page.click('#create');
+    for (const [key,value] of Object.entries({customer:'TEST '+pet,pet,start,duration}))
+      await page.fill('#booking [name='+key+']',value);
+    await page.getByRole('radio',{name:'Γενικό'}).check();
+  }
+  const submit = '#booking .primary';
+  const proceed = '#confirmAction .primary';
+  const back = '#confirmAction .close';
+  const saved = page => page.waitForSelector('#editor',{state:'hidden'});
+  await draft(previous,'OLD','08:00');
+  await previous.click(submit);
+  await saved(previous);
+  const before = await previous.evaluate(() => snapshot());
+  release = current;
+  await previous.evaluate(async () => (await navigator.serviceWorker.ready).update());
+  await previous.waitForFunction(async () => !!(await navigator.serviceWorker.ready).waiting);
+  const p = await context.newPage();
+  await require('./activation.cjs')(context,p,previous,url);
+  await context.setOffline(true);
+  assert((await p.goto(url)).fromServiceWorker());
+  await p.waitForSelector('#create:enabled');
+  const data = () => p.evaluate(() => snapshot());
+  assert.deepEqual(await data(),before);
+  assert.equal(await p.innerText('header small'),'v0.9.2');
+  const bounds = async () => {
+    const times = await p.locator('.timeline time').allTextContents();
+    return [times[0],times.at(-1)];
+  };
+  assert.deepEqual(await bounds(),['08:00','22:00']);
+  await draft(p,'END','21:00');
+  assert.equal(await p.locator('#slots button:visible').count(),28);
+  const marked = () => p.locator('#slots [aria-pressed].struck:visible').allTextContents();
+  assert.deepEqual(await marked(),['21:30']);
+  await p.tap('#durations [value="120"]');
+  assert.deepEqual(await marked(),['20:30','21:00','21:30']);
+  await p.tap('#slots [value="1290"]');
+  assert.equal(await p.innerText('#slots .struck[aria-pressed=true]'),'21:30');
+  assert(await p.isHidden('#confirmAction'));
+  await p.tap('#durations [value="60"]');
+  await p.tap('#slots [value="1260"]');
+  assert.deepEqual(await marked(),['21:30']);
+  assert.equal(await p.innerText('#slots [aria-pressed=true]'),'21:00');
+  await p.click(submit);
+  await saved(p);
+  const normal = await data();
+  assert.equal(normal.appointments.length,2);
+  console.log('PASS offline v0.9.1 upgrade, unchanged records, normal timeline and inclusive 22:00 end');
+
+  await draft(p,'EARLY','07:00');
+  await p.tap('#allHours');
+  assert.equal(await p.locator('#slots button:visible').count(),48);
+  await p.tap('#slots [value="420"]');
+  await p.tap(submit);
+  assert.equal(await p.innerText('#question'),'Ραντεβού εκτός ωραρίου');
+  assert.equal(await p.innerText('#confirmAction p'),'Το ραντεβού βρίσκεται εκτός του κανονικού ωραρίου λειτουργίας. Θέλετε να συνεχίσετε;');
+  assert.equal(await p.innerText(back),'Επιστροφή');
+  assert.equal(await p.innerText(proceed),'Συνέχεια');
+  const left = await p.locator(back).boundingBox(), right = await p.locator(proceed).boundingBox();
+  assert(left.x + left.width <= right.x && right.x + right.width <= 320);
+  await p.tap(back);
+  assert.deepEqual(await data(),normal);
+  assert.equal(await p.inputValue('[name=start]'),'07:00');
+  await p.tap(submit);
+  await p.tap(proceed);
+  await saved(p);
+  assert.deepEqual(await bounds(),['07:00','22:00']);
+  await p.locator('.timeline .card',{hasText:'END'}).click();
+  await p.click('#edit');
+  await p.fill('[name=start]','21:30');
+  await p.click(submit);
+  await p.click(proceed);
+  await saved(p);
+  assert.deepEqual(await bounds(),['07:00','23:00']);
+  console.log('PASS early booking, back without writes, adjacent slots and edit across closing time');
+
+  const intercept = () => {
+    window.smsLinks = [];
+    document.querySelector('#confirmSms').addEventListener('click',e => {
+      e.preventDefault();
+      window.smsLinks.push(decodeURIComponent(e.currentTarget.href));
+    });
+  };
+  await p.evaluate(intercept);
+  await draft(p,'LATE','23:30','60');
+  await p.fill('#booking [name=phone]','+12025550101');
+  await p.click('#saveSms');
+  assert(await p.isHidden('#confirmAction'));
+  assert(await p.isVisible('#editor'));
+  assert.equal((await data()).appointments.length,3);
+  await p.fill('[name=start]','23:00');
+  await p.click('#saveSms');
+  await p.click(back);
+  assert.deepEqual(await p.evaluate(() => window.smsLinks),[]);
+  await p.click('#saveSms');
+  await p.click(proceed);
+  await saved(p);
+  const links = await p.evaluate(() => window.smsLinks);
+  assert.equal(links.length,1);
+  assert.match(links[0],/^sms:\+12025550101.*23:00/);
+  const snapshotAfter = await data();
+  assert.equal(snapshotAfter.appointments.length,4);
+  assert((await p.reload()).fromServiceWorker());
+  await p.waitForSelector('#create:enabled');
+  assert.deepEqual(await data(),snapshotAfter);
+  assert.deepEqual(await bounds(),['07:00','24:00']);
+  const times = ['07:00 – 08:00','08:00 – 09:00','21:30 – 22:30','23:00 – 24:00'];
+  assert.deepEqual(await p.locator('.timeline .card strong').allTextContents(),times);
+  assert(await p.locator('.timeline .card').evaluateAll(cards => cards.every(c =>
+    c.offsetHeight === 64 && c.offsetTop >= 0 && c.offsetTop+c.offsetHeight <= c.parentElement.clientHeight)));
+  await p.click('#weekView');
+  assert.deepEqual(await p.locator('#agenda .card strong').allTextContents(),times);
+  await p.click('#dayView');
+  console.log('PASS midnight boundary, SMS link only on confirmation, offline reload, full day and week intervals');
+
+  await p.evaluate(intercept);
+  await draft(p,'CONFLICT','00:00');
+  await p.fill('#booking [name=phone]','+12025550102');
+  await p.click('#saveSms');
+  await p.waitForSelector('#confirmAction[open]');
+  const other = await context.newPage();
+  await other.goto(url);
+  await draft(other,'OTHER','00:15');
+  await other.click(submit);
+  await other.click(proceed);
+  await saved(other);
+  const concurrent = await data();
+  assert.equal(concurrent.appointments.length,5);
+  await p.click(proceed);
+  await p.waitForSelector('#finish.danger');
+  assert.match(await p.innerText('#finish'),/OTHER/);
+  assert(await p.isVisible('#editor'));
+  assert.deepEqual(await data(),concurrent);
+  assert.deepEqual(await p.evaluate(() => window.smsLinks),[]);
+  assert.deepEqual(await bounds(),['00:00','24:00']);
+  await context.close();
+  console.log('PASS concurrent out-of-hours conflict blocks appointment, linked records and SMS');
 }
 
 async function test() {
@@ -147,7 +294,7 @@ async function test() {
     await context.setOffline(true);
     assert((await p.goto(url)).fromServiceWorker());
     await p.waitForSelector('#create:enabled');
-    assert.equal(await p.innerText('header small'),'v0.9.1');
+    assert.equal(await p.innerText('header small'),'v0.9.2');
     assert.deepEqual(await data(),{appointments:legacy.records,customers:[],pets:[]});
     assert.equal(await p.evaluate(() => database.version),2);
     await p.locator('#agenda .card').first().click();
@@ -424,6 +571,7 @@ async function test() {
     console.log('PASS distinct same-name and shared-phone customers, explicit card from legacy visit');
     await context.close();
     await testServices(browser,url);
+    await testHours(browser,url);
   } finally {
     await browser.close();
   }
