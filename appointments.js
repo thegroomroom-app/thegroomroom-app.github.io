@@ -61,31 +61,44 @@ function appendText(parent, tag, value) {
   parent.append(node);
 }
 
-function renderAgenda(date) {
-  const ready = document.querySelector('#loadStatus').hidden;
-  document.querySelector('.heading span').hidden = !ready;
-  if (!ready) {
-    document.querySelector('.empty').hidden = true;
-    return;
+function appointmentCard(a) {
+  const card = document.createElement('button');
+  card.className = 'card ' + a.status;
+  appendText(card, 'strong', interval(a));
+  appendText(card, 'small', statusLabels[a.status]);
+  appendText(card, 'span', a.pet + ' · ' + a.customer);
+  appendText(card, 'span', a.service);
+  card.onclick = () => showDetails(a);
+  return card;
+}
+
+const saveSms = document.querySelector('#saveSms');
+
+function contactNumber(value) {
+  const phone = typeof value === 'string' ? value.replace(/[\s()-]/g, '') : '';
+  return /^\+?\d{7,15}$/.test(phone) && /[1-9]/.test(phone) ? phone : '';
+}
+
+function updateContact(a, date) {
+  const phone = contactNumber(a.phone);
+  const time = clockTime(a.start);
+  const confirmationText = `Το ραντεβού σας στο The Groom Room έχει προγραμματιστεί για ${date} στις ${time}. Σας περιμένουμε!`;
+  const reminderText = `Σας υπενθυμίζουμε το ραντεβού σας στο The Groom Room στις ${date}, ώρα ${time}. Σας περιμένουμε!`;
+  for (const [selector, message] of [
+    ['#callCustomer', null], ['#confirmSms', confirmationText], ['#remindSms', reminderText]
+  ]) {
+    const link = details.querySelector(selector);
+    if (phone) {
+      link.href = message ? `sms:${phone}?body=${encodeURIComponent(message)}` : `tel:${phone}`;
+      link.removeAttribute('aria-disabled');
+    } else {
+      link.removeAttribute('href');
+      link.setAttribute('aria-disabled', 'true');
+    }
   }
-  const list = document.querySelector('#agenda');
-  const records = appointments.filter(a => a.date === date).sort((a, b) => a.start - b.start);
-  const count = activeCount(date);
-  const cancelled = records.length - count;
-  document.querySelector('.heading span').textContent = count + ' ραντεβού';
-  document.querySelector('.empty').hidden = records.length > 0;
-  list.replaceChildren();
-  if (cancelled) appendText(list, 'p', 'Εκτός συνόλου: ' + cancelled + ' ακυρωμένα');
-  for (const a of records) {
-    const card = document.createElement('button');
-    card.className = 'card ' + a.status;
-    appendText(card, 'strong', interval(a));
-    appendText(card, 'small', statusLabels[a.status]);
-    appendText(card, 'span', a.pet + ' · ' + a.customer);
-    appendText(card, 'span', a.service);
-    card.onclick = () => showDetails(a);
-    list.append(card);
-  }
+  details.querySelector('#contactNote').textContent = phone
+    ? 'Επεξεργασία και αποστολή SMS στην εφαρμογή μηνυμάτων.'
+    : 'Για επικοινωνία χρειάζεται έγκυρο τηλέφωνο.';
 }
 
 function showDetails(a) {
@@ -93,13 +106,15 @@ function showDetails(a) {
   current = a;
   const list = details.querySelector('dl');
   list.replaceChildren();
+  const date = a.date.split('-').reverse().join('/');
+  updateContact(a, date);
   const price = a.price === null ? '—' :
     (a.price / 100).toLocaleString('el-GR', {style: 'currency', currency: 'EUR'});
   for (const [label, value] of [
-    ['Ημερομηνία', a.date.split('-').reverse().join('/')],
+    ['Ημερομηνία', date],
     ['Ώρα', interval(a) + ' · ' + durationLabel(a.duration)],
     ['Κατάσταση', statusLabels[a.status]], ['Κατοικίδιο', a.pet],
-    ['Πελάτης', a.customer], ['Τηλέφωνο', a.phone], ['Υπηρεσία', a.service],
+    ['Πελάτης', a.customer], ['Τηλέφωνο', a.phone || '—'], ['Υπηρεσία', a.service],
     ['Τιμή', price], ['Σημειώσεις', a.notes || '—']
   ]) {
     appendText(list, 'dt', label);
@@ -133,7 +148,7 @@ function otherBookings(records, date, id) {
   return records.filter(a => a.id !== id && a.date === date && a.status !== 'cancelled');
 }
 
-async function save(candidate) {
+async function save(candidate, openSms = false) {
   if (saving) return;
   if (candidate.status === 'scheduled' && !withinHours(candidate.start, candidate.duration)) {
     document.querySelector('#restoreConflict').textContent = 'Άλλαξε πρώτα την ώρα στο ωράριο 08:00–22:00.';
@@ -188,6 +203,10 @@ async function save(candidate) {
   details.close();
   selected = new Date(candidate.date + 'T00:00:00Z');
   render();
+  if (openSms) {
+    updateContact(candidate, candidate.date.split('-').reverse().join('/'));
+    details.querySelector('#confirmSms').click();
+  }
   autoBackup();
 }
 
@@ -294,7 +313,7 @@ fields.start.onchange = () => {
   if (Number.isInteger(readStart())) fields.start.value = clockTime(readStart());
 };
 
-function openEditor(a) {
+function openEditor(a, freeStart, freeEnd) {
   current = a;
   details.close();
   booking.reset();
@@ -309,12 +328,17 @@ function openEditor(a) {
     fields.start.value = clockTime(a.start);
     fields.price.value = a.price === null ? '' : (a.price / 100).toFixed(2).replace('.', ',');
   }
-  const preferred = 9 * 60;
-  if (!a && !otherBookings(appointments, fields.date.value).some(item =>
-    overlaps(item, preferred, fields.duration.valueAsNumber))) {
-    fields.start.value = clockTime(preferred);
+  if (!a) {
+    const preferred = freeStart ?? 9 * 60;
+    if (freeEnd !== undefined) fields.duration.value = Math.min(120, freeEnd - preferred);
+    if (!otherBookings(appointments, fields.date.value).some(item =>
+      overlaps(item, preferred, fields.duration.valueAsNumber))) {
+      fields.start.value = clockTime(preferred);
+    }
   }
   chooseDate(new Date(fields.date.value));
+  saveSms.hidden = Boolean(a);
+  saveSms.disabled = true;
   initialValues = JSON.stringify(values());
   editor.showModal();
   editor.scrollTop = 0;
@@ -330,6 +354,7 @@ function invalid(field, message) {
 }
 
 booking.oninput = event => {
+  saveSms.disabled = Boolean(current) || !contactNumber(fields.phone.value);
   booking.querySelectorAll('[aria-invalid]').forEach(node => node.removeAttribute('aria-invalid'));
   errorText.textContent = '';
   if (event.target === fields.start && /^\d{4}$/.test(fields.start.value)) {
@@ -340,7 +365,10 @@ booking.oninput = event => {
 
 booking.onsubmit = event => {
   event.preventDefault();
+  if (saving || !editor.open) return;
   const a = values();
+  const openSms = event.submitter === saveSms;
+  if (openSms && (current || !contactNumber(a.phone))) return;
   for (const field of booking.querySelectorAll('[required]')) {
     if (!a[field.name] || !field.validity.valid) {
       return invalid(field, 'Συμπλήρωσε σωστά το πεδίο «' + field.labels[0].firstChild.textContent + '».');
@@ -349,15 +377,12 @@ booking.onsubmit = event => {
   a.start = readStart();
   a.duration = Number(a.duration);
   if (!withinHours(a.start, a.duration)) return invalid(fields.start, 'Δώσε έγκυρη ώρα σε μορφή ΩΩ:ΛΛ με λήξη έως τις 22:00.');
-  if (!/^\+?\d{7,15}$/.test(a.phone.replace(/[\s()-]/g, ''))) {
-    return invalid(fields.phone, 'Δώσε 7 έως 15 ψηφία με προαιρετικό + στην αρχή.');
-  }
   if (a.price && !/^\d+([.,]\d{1,2})?$/.test(a.price)) {
     return invalid(fields.price, 'Δώσε μη αρνητική τιμή με έως δύο δεκαδικά ψηφία.');
   }
   a.price = a.price ? Math.round(Number(a.price.replace(',', '.')) * 100) : null;
   a.status = current?.status ?? 'scheduled';
-  save(a);
+  save(a, openSms);
 };
 
 details.oncancel = event => {

@@ -1,6 +1,8 @@
 * { box-sizing: border-box }
 :root { font: 16px/1.45 system-ui, sans-serif; color: #183e35; background: #f5f8f5; --green: #116452; --muted: #556d66 }
-body { margin: auto; max-width: 720px; padding: 0 clamp(12px,4vw,28px) calc(118px + env(safe-area-inset-bottom)) }
+body { margin: auto; max-width: 720px; --gutter: clamp(12px,4vw,28px); padding: env(safe-area-inset-top) var(--gutter) 0; height: 100dvh; display: flex; flex-direction: column }
+main { display: flex; flex-direction: column; min-height: 0; flex: 1 }
+header,nav,main > :not(#agenda) { flex-shrink: 0 }
 h1,h2,h3,p { margin: 0 }
 h1 { font: bold clamp(22px,6.6vw,30px)/1.2 Georgia,serif; letter-spacing: -.7px }
 h2,h3 { font-size: 1.12rem }
@@ -11,11 +13,11 @@ button:focus-visible { outline: 3px solid #ba6329; outline-offset: 1px }
 button:active { transform: scale(.97) }
 button svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; display: block; margin: auto }
 header,.heading,.toolbar,.primary,nav { display: flex; align-items: center }
-header { gap: 12px; padding: clamp(18px,4vh,36px) 0 24px }
+header { gap: 12px; padding: 12px 0 }
 .logo { width: 48px; color: #fff7df; background: var(--green); border-radius: 16px }
 header small,.heading span,#today { color: var(--green); background: #e0efe7; padding: 5px 10px; font-size: .78rem; font-weight: 650; border-radius: 20px; white-space: nowrap }
 header small { margin-left: auto }
-.week,.empty,dialog { background: white; border-radius: 22px; border: 1px solid #dee8e1; box-shadow: 0 4px 14px #143d3206 }
+.week,.summary,dialog { background: white; border-radius: 22px; border: 1px solid #dee8e1; box-shadow: 0 4px 14px #143d3206 }
 .week { padding: 10px 8px 14px }
 .toolbar { padding: 0 4px 10px; gap: 2px }
 .toolbar button { min-width: 42px }
@@ -27,17 +29,17 @@ header small { margin-left: auto }
 #days strong { display: block; font-size: 1.1rem; margin-top: 3px }
 #days .booked::after,#monthGrid .booked::after { content: ""; position: absolute; width: 6px; height: 6px; background: currentColor; bottom: 5px; left: calc(50% - 3px); border-radius: 50% }
 #days [aria-pressed=true],.primary { background: var(--green); color: white }
-.heading { justify-content: space-between; gap: 6px; margin: 26px 0 12px }
+.heading { justify-content: space-between; gap: 6px; margin: 0 0 10px }
 .heading h2 { font-size: clamp(1rem,4.2vw,1.2rem) }
 .heading span { background: #e8eee9; color: var(--muted) }
-.empty { text-align: center; padding: clamp(16px,3vh,32px) 8px }
-.dog { display: block; margin: 0 auto 10px; height: clamp(92px,16vh,152px) }
-.empty p { margin-top: 5px }
+
+
+
 .primary { width: 100%; justify-content: center; gap: 9px; min-height: 54px; margin-top: 20px; border-radius: 16px }
 .primary svg { margin: 0 }
 .primary:hover { background: #104c40 }
 .note { text-align: center; font-size: .8rem; margin-top: 9px }
-nav { position: fixed; bottom: 0; left: 0; right: 0; margin: auto; max-width: 720px; background: white; border-top: 1px solid #dee8e1; padding: 7px 8px calc(7px + env(safe-area-inset-bottom)); align-items: stretch }
+nav { margin-inline: calc(-1 * var(--gutter)); background: white; border-top: 1px solid #dee8e1; padding: 7px 8px calc(7px + env(safe-area-inset-bottom)); align-items: stretch }
 nav button { flex: 1; padding: 6px 0; font-size: .8rem; color: var(--muted) }
 nav svg { margin: 0 auto 3px }
 nav small { display: block; font-weight: 400 }
@@ -46,14 +48,12 @@ dialog { width: min(90%,360px); padding: 24px; color: inherit }
 dialog p { margin-top: 10px }
 dialog::backdrop { background: #112d2666 }
 @media (max-height: 740px) {
-  header { padding: 12px 0 }
-  .heading { margin-top: 14px }
-  .empty { padding: 12px 4px }
-  .dog { height: 82px }
+  header { padding: 6px 0 }
+  .week { padding-block: 4px }
+  .week .toolbar { padding-bottom: 2px }
+  main .views { margin: 6px 0 }
+  nav { padding-top: 2px; padding-bottom: calc(2px + env(safe-area-inset-bottom)) }
   .primary { margin-top: 12px }
-}
-@media (max-height: 620px) {
-  .dog { display: none }
 }
 @media (max-width: 350px) {
   header { gap: 7px }
@@ -66,7 +66,7 @@ body:has(dialog[open]) { overflow: hidden }
 header > div { min-width: 0 }
 #days [aria-current],#monthGrid [aria-current] { box-shadow: inset 0 0 0 2px var(--green) }
 #days [aria-current][aria-pressed=true],#monthGrid [aria-current][aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--green), inset 0 0 0 4px white }
-#agenda { display: grid; gap: 10px; grid-template-columns: minmax(0,1fr) }
+#agenda { flex: 1; min-height: 0; overflow-y: auto; align-content: start; padding: 2px 3px 6px; margin-inline: -3px; display: grid; gap: 10px; grid-template-columns: minmax(0,1fr) }
 .card { --accent: #286595; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px; background: white; text-align: left; padding: 14px; border: 1px solid #dee8e1; border-left: 5px solid var(--accent) }
 .card small { color: var(--accent); font-size: .79rem }
 .card span { width: 100%; overflow-wrap: anywhere }
@@ -97,6 +97,13 @@ output { font-size: .88rem; color: var(--green) }
 dd,#confirmAction p { white-space: pre-wrap }
 dd { margin: 0 0 10px; font-weight: 600 }
 dl { margin-top: 0 }
+.contact { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px }
+.contact a { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 6px; border-radius: 12px; background: #e7f3ed; color: var(--green); text-decoration: none; text-align: center; font-size: .9rem; font-weight: 600 }
+.contact a:first-child { grid-column: 1 / -1; font-size: 1rem }
+.contact svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round }
+.contact a[href]:hover { background: #cee6d9 }
+.contact a[aria-disabled] { color: #676f6b; background: #f1f1ef; cursor: default }
+#contactNote { text-align: center; font-size: .8rem }
 .primary { padding-inline: 8px }
 
 #dateChoice { width: 100%; background: #e7f3ed; color: var(--green); display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; text-align: left; min-height: 52px }
@@ -139,4 +146,47 @@ dl { margin-top: 0 }
 @media (max-width: 350px) {
   #durations button { font-size: .81rem }
   #slots button { font-size: .92rem }
+}
+
+.views { display: flex; padding: 4px; background: #e4ede8; border-radius: 16px; margin: 14px 0 }
+.views button { flex: 1; min-height: 42px; color: var(--muted) }
+.views [aria-pressed=true] { color: var(--green); background: white; box-shadow: 0 1px 5px #143d321a }
+.heading { width: 100%; text-align: left; font-size: 1rem }
+.heading strong { overflow-wrap: anywhere }
+.summary { padding: 6px 12px 10px; border-radius: 16px }
+.summary.selected { border-color: #75ad9d }
+.summary .heading { margin: 0; min-height: 40px }
+.summary p { font-size: .84rem; padding-bottom: 2px }
+.summary .card,.daily > .card { width: 100%; margin-top: 5px; padding: 8px 10px; gap: 1px 6px; font-size: .92rem }
+.summary .card small { font-size: .75rem }
+.daily h3 { margin-top: 12px; font-size: 1rem }
+.timeline { position: relative; margin: 20px 0 20px 52px; height: 896px; background: #eaf4ed; border-radius: 12px }
+.timeline time { position: absolute; right: calc(100% + 9px); transform: translateY(-50%); color: var(--muted); font-size: .8rem; font-weight: 600; font-variant-numeric: tabular-nums }
+.timeline button { position: absolute; width: 100%; left: 0; min-height: 0; overflow: hidden; border-radius: 0 }
+.timeline button:focus-visible { z-index: 1 }
+.timeline .free { text-align: left; padding-left: 14px; font-size: .85rem; color: #387663; border-top: 1px dashed #c5dcd1 }
+.timeline .free:hover { background: #d7eddf }
+.timeline .card { align-content: center; padding: 0 10px; gap: 0 2px; line-height: 1.14; background: #e3eff9; border-radius: 9px; color: #19486c; border-block: 1px solid white; font-size: .94rem }
+.timeline .completed { color: var(--green); background: #d6ebdd }
+.timeline .card span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.timeline .card small { font-size: .73rem }
+.timeline .short { flex-wrap: nowrap; font-size: .82rem; gap: 6px }
+.timeline .short strong { white-space: nowrap }
+.timeline .short small,.timeline .short span:last-child { display: none }
+#create { margin: 8px 0; min-height: 48px }
+@media (max-height: 510px) {
+  header { display: none }
+  #days button { padding-block: 2px 10px; line-height: 1.1 }
+  .week .toolbar button,main .views button { min-height: 36px }
+  #create { margin: 4px 0; min-height: 40px }
+  nav button { padding: 0; min-height: 38px }
+  nav button svg { display: none }
+}
+@media (max-width: 380px) {
+  .timeline { margin-left: 45px }
+  .timeline time { font-size: .74rem; right: calc(100% + 6px) }
+  .timeline .card { padding-inline: 5px; font-size: .84rem }
+  .timeline .card small { font-size: .67rem }
+  .heading { font-size: .91rem }
+  .heading span { font-size: .72rem; padding: 4px 7px }
 }

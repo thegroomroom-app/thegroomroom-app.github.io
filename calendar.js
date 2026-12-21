@@ -25,12 +25,118 @@ function rangeLabel(start, end) {
 }
 
 let selected = today();
+const agenda = document.querySelector('#agenda');
+const dayView = document.querySelector('#dayView');
+const weekView = document.querySelector('#weekView');
+let weekly = false;
+
+function switchView(showWeek) {
+  weekly = showWeek;
+  dayView.setAttribute('aria-pressed', String(!weekly));
+  weekView.setAttribute('aria-pressed', String(weekly));
+  render();
+  agenda.scrollTop = 0;
+}
+
+dayView.onclick = () => switchView(false);
+weekView.onclick = () => switchView(true);
+
+function renderAgenda(start) {
+  agenda.replaceChildren();
+  if (!document.querySelector('#loadStatus').hidden) return;
+  for (let i = 0; i < (weekly ? 7 : 1); i++) {
+    const date = weekly ? shift(start, i) : selected;
+    const key = dayKey(date);
+    const records = appointments.filter(a => a.date === key).sort((a,b) => a.start - b.start);
+    const active = records.filter(a => a.status !== 'cancelled');
+    const section = document.createElement('section');
+    section.className = weekly ? 'summary' : 'daily';
+    if (+date === +selected) section.classList.add('selected');
+    const heading = document.createElement(weekly ? 'button' : 'div');
+    heading.className = 'heading';
+    appendText(heading, 'strong', fullDate.format(date));
+    appendText(heading, 'span', active.length + ' ραντεβού');
+    section.append(heading);
+    if (weekly) {
+      heading.onclick = () => {
+        selected = date;
+        switchView(false);
+        dayView.scrollIntoView({block: 'nearest'});
+      };
+      if (!active.length) appendText(section, 'p', 'Ελεύθερη ημέρα');
+      records.forEach(a => section.append(appointmentCard(a)));
+    } else {
+      renderTimeline(section, active);
+      const cancelled = records.filter(a => a.status === 'cancelled');
+      if (cancelled.length) appendText(section, 'h3', 'Ακυρωμένα ραντεβού');
+      cancelled.forEach(a => section.append(appointmentCard(a)));
+    }
+    agenda.append(section);
+  }
+}
+
+// Ίδια κλίμακα για ώρες, κενά και ραντεβού, με ακρίβεια λεπτού.
+function renderTimeline(section, active) {
+  const timeline = document.createElement('div');
+  timeline.className = 'timeline';
+  const scale = 100 / (closing - opening);
+  function place(node, start, end) {
+    node.style.top = (start - opening) * scale + '%';
+    node.style.height = (end - start) * scale + '%';
+    timeline.append(node);
+  }
+  for (let t = opening; t <= closing; t += 60) {
+    const label = document.createElement('time');
+    label.textContent = clockTime(t);
+    label.style.top = (t - opening) * scale + '%';
+    timeline.append(label);
+  }
+
+  function freeSpace(from, end) {
+    for (let t = from; t < end;) {
+      const next = Math.min(end, t + 30 - t % 30);
+      const start = t;
+      const button = document.createElement('button');
+      button.className = 'free';
+      button.setAttribute('aria-label', 'Νέο ραντεβού στις ' + clockTime(start) + ', διαθέσιμο έως ' + clockTime(end));
+      if (next - start >= 15) button.textContent = '+ ' + clockTime(start);
+      button.onclick = () => openEditor(null, start, end);
+      place(button, start, next);
+      t = next;
+    }
+  }
+
+  const extra = [];
+  let cursor = opening;
+  for (const a of active) {
+    const start = Math.max(opening, a.start);
+    const end = Math.min(closing, a.start + a.duration);
+    if (end <= start) {
+      extra.push(a);
+      continue;
+    }
+    freeSpace(cursor, start);
+    const card = appointmentCard(a);
+    card.setAttribute('aria-label', [interval(a), a.pet, a.customer, a.service, statusLabels[a.status]].join(', '));
+    if (end - start < 50) card.classList.add('short');
+    // Πολύ σύντομα ή παλαιότερα επικαλυπτόμενα ραντεβού χρειάζονται και πλήρες κουμπί.
+    if (end - start < 50 || active.some(other => other !== a && overlaps(other, start, end - start))) {
+      extra.push(a);
+    }
+    place(card, start, end);
+    cursor = Math.max(cursor, end);
+  }
+  freeSpace(cursor, closing);
+  section.append(timeline);
+  if (extra.length) appendText(section, 'h3', 'Λεπτομέρειες ραντεβού');
+  extra.forEach(a => section.append(appointmentCard(a)));
+}
+
 function render() {
   const start = shift(selected, -((selected.getUTCDay() + 6) % 7));
   const now = today();
   document.querySelector('#range').textContent = rangeLabel(start, shift(start, 6));
-  document.querySelector('#date').textContent = fullDate.format(selected);
-  renderAgenda(dayKey(selected));
+  renderAgenda(start);
   days.replaceChildren();
   labels.forEach((label, index) => {
     const date = shift(start, index);
@@ -43,6 +149,7 @@ function render() {
       selected = date;
       render();
       days.children[index].focus({preventScroll: true});
+      if (weekly) agenda.querySelector('.selected')?.scrollIntoView({block: 'nearest'});
     };
     days.append(button);
   });
@@ -105,7 +212,7 @@ document.querySelector('#pickToday').onclick = () => chooseDate(today());
 document.querySelector('#prev').onclick = () => { selected = shift(selected, -7); render(); };
 document.querySelector('#next').onclick = () => { selected = shift(selected, 7); render(); };
 document.querySelector('#today').onclick = () => { selected = today(); render(); };
-document.querySelector('#home').onclick = () => window.scrollTo(0, 0);
+document.querySelector('#home').onclick = () => { agenda.scrollTop = 0; };
 const dialog = document.querySelector('dialog');
 document.querySelectorAll('[data-feature]').forEach(button => {
   button.onclick = () => {

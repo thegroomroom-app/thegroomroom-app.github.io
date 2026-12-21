@@ -29,7 +29,7 @@ function validRecords(records) {
     return validDate(a.date) && Number.isInteger(a.start) && a.start >= 0 &&
       Number.isInteger(a.duration) && a.duration > 0 && a.start + a.duration <= 1440 &&
       text(a.customer, 100) && text(a.pet, 80) && text(a.service, 120) &&
-      text(a.phone, 30) && /^\+?\d{7,15}$/.test(a.phone.replace(/[\s()-]/g, '')) &&
+      typeof a.phone === 'string' && a.phone.length <= 30 &&
       (a.price === null || (Number.isSafeInteger(a.price) && a.price >= 0 && a.price <= 99999999999900)) &&
       typeof a.notes === 'string' && a.notes.length <= 1500 &&
       ['scheduled', 'completed', 'cancelled'].includes(a.status);

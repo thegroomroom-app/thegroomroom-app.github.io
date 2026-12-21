@@ -25,7 +25,7 @@
       </g>
     </svg>
     <div><h1 lang="en">The Groom Room</h1><p>Ημερολόγιο ραντεβού</p></div>
-    <small>v0.5.1</small>
+    <small>v0.7.0</small>
   </header>
   <main>
     <section class="week" aria-label="Εβδομάδα">
@@ -37,31 +37,12 @@
       </div>
       <div id="days"></div>
     </section>
-    <div class="heading"><h2 id="date" aria-live="polite"></h2><span>0 ραντεβού</span></div>
+    <div class="views" role="group" aria-label="Προβολή προγράμματος">
+      <button id="dayView" aria-pressed="true">Ημέρα</button>
+      <button id="weekView" aria-pressed="false">Εβδομάδα</button>
+    </div>
     <p id="loadStatus" role="status">Φόρτωση ραντεβού…</p>
     <div id="agenda"></div>
-    <section class="empty">
-      <svg class="dog" viewBox="0 0 210 135" aria-hidden="true">
-        <ellipse cx="105" cy="123" rx="76" ry="6" fill="#e1ede6"/>
-        <circle cx="105" cy="68" r="61" fill="#eaf4ed"/>
-        <path fill="#e89554" d="m36 33 3 9 9 3-9 3-3 9-3-9-9-3 9-3zm137 25 2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/>
-        <g stroke="#264b41" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">
-          <rect x="61" y="46" width="88" height="76" rx="10" fill="#fffdf7"/>
-          <path fill="#70ac98" d="M61 68V56q0-10 10-10h68q10 0 10 10v12z"/>
-          <path fill="#e9a365" d="M83 25Q55 24 52 54Q52 66 66 59L86 43M127 25Q155 24 158 54Q158 66 144 59L124 43"/>
-          <path fill="#ffdaaa" d="M73 46Q75 16 105 16T137 46Q138 67 105 67T73 46"/>
-          <path fill="#fff6e5" stroke="none" d="M96 45Q105 29 114 45Q134 64 105 65T96 45"/>
-          <path d="M90 39v3m30-3v3" stroke-width="5"/>
-          <path fill="#264b41" d="M100 47q5-2 10 0l-5 5z"/>
-          <path fill="none" d="M105 52q-4 7-9 2m9-2q4 7 9 2"/>
-          <path fill="#ffdaaa" d="M65 70a11 11 0 0 1 22 0q0 12-11 12T65 70m58 0a11 11 0 0 1 22 0q0 12-11 12t-11-12"/>
-          <path d="M73 81v-5m6 5v-5m52 5v-5m6 5v-5"/>
-          <path stroke="none" fill="#e99070" d="M105 110Q83 95 94 89Q100 86 105 93Q110 86 116 89Q127 95 105 110"/>
-        </g>
-      </svg>
-      <h3>Δεν υπάρχουν ραντεβού</h3>
-      <p>Η επιλεγμένη ημέρα είναι ελεύθερη.</p>
-    </section>
     <button class="primary" id="create" disabled><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg>Νέο ραντεβού</button>
   </main>
   <nav aria-label="Κύρια πλοήγηση">
@@ -104,13 +85,14 @@
       <div class="key"><span>Διαθέσιμη</span><span>Μη διαθέσιμη</span><span>Επιλογή</span></div>
       <h3 class="sectionTitle">Στοιχεία ραντεβού</h3>
       <label>Όνομα πελάτη<input name="customer" required maxlength="100"></label>
-      <label>Τηλέφωνο<input name="phone" type="tel" required maxlength="30"></label>
+      <label>Τηλέφωνο<input name="phone" type="tel" maxlength="30"></label>
       <label>Όνομα κατοικιδίου<input name="pet" required maxlength="80"></label>
       <label>Υπηρεσία<input name="service" required maxlength="120"></label>
       <label>Τιμή σε € (προαιρετικά)<input name="price" inputmode="decimal" maxlength="12"></label>
       <label>Σημειώσεις (προαιρετικά)<textarea name="notes" rows="3" maxlength="1500"></textarea></label>
       <p id="error" role="alert"></p>
       <button class="primary">Αποθήκευση</button>
+      <button type="submit" class="secondary" id="saveSms" disabled>Αποθήκευση &amp; SMS επιβεβαίωσης</button>
       <button type="button" class="close secondary">Επιστροφή</button>
     </form>
   </dialog>
@@ -121,6 +103,15 @@
   <dialog id="details" aria-labelledby="detailTitle">
     <div class="bar"><h2 id="detailTitle">Ραντεβού</h2><button class="close" aria-label="Κλείσιμο">×</button></div>
     <dl></dl>
+    <section class="contact" aria-label="Επικοινωνία με πελάτη">
+      <a id="callCustomer">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h4l2 5-3 2a16 16 0 0 0 6 6l2-3 5 2v4a2 2 0 0 1-2 2A18 18 0 0 1 3 5a2 2 0 0 1 2-2Z"/></svg>
+        Κλήση
+      </a>
+      <a id="confirmSms">SMS επιβεβαίωσης</a>
+      <a id="remindSms">SMS υπενθύμισης</a>
+    </section>
+    <p id="contactNote"></p>
     <button class="primary" id="edit">Επεξεργασία</button>
     <button class="secondary" id="complete">Ολοκλήρωση</button>
     <button class="secondary danger" id="cancel">Ακύρωση ραντεβού</button>
