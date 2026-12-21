@@ -18,7 +18,7 @@ const files = ['index.html', 'style.css', 'storage.js', 'appointments.js', 'cale
 const previous = Object.fromEntries(files.filter(f => f !== 'offline.js').map(f =>
   [f, execFileSync('git', ['show', '8463aaa:' + f], {cwd: root})]));
 const current = Object.fromEntries([...files, 'sw.js'].map(f => [f, read(f)]));
-const next = {...current, 'index.html': current['index.html'].toString().replace('v0.8.0', 'TEST-NEXT'),
+const next = {...current, 'index.html': current['index.html'].toString().replace('v0.8.1', 'TEST-NEXT'),
   'calendar.js': current['calendar.js'].toString().replace(/\r\n/g, '\n') + '\nwindow.nextCalendar = true;\n'};
 Object.assign(next, generate(f => next[f]));
 let release = previous;
@@ -50,6 +50,11 @@ async function test() {
   }
   let context = await launch(false);
   const page = context.pages()[0];
+  async function checkConnection(target, online) {
+    await target.waitForFunction(expected => navigator.onLine === expected, online);
+    assert.equal(await target.locator('#offline').count(), 0);
+    assert.doesNotMatch(await target.innerText('body'), /Χωρίς σύνδεση/i);
+  }
   const rows = () => page.evaluate(() => transact(database, 'readonly', store => store.getAll()));
   const open = async (target, suffix = '') => {
     const response = await target.goto(url + suffix);
@@ -87,9 +92,9 @@ async function test() {
 
     fault = 'offline';
     await context.setOffline(true);
-    await page.waitForSelector('#offline');
+    await checkConnection(page, false);
     assert(await open(page, 'index.html?offline'));
-    await page.waitForSelector('#offline');
+    await checkConnection(page, false);
     await page.click('#next');
     await page.click('#today');
     await page.click('#weekView');
@@ -122,7 +127,7 @@ async function test() {
 
     fault = '';
     await context.setOffline(false);
-    await page.waitForSelector('#offline', {state: 'hidden'});
+    await checkConnection(page, true);
     await page.evaluate(async () => {
       const reg = await navigator.serviceWorker.ready;
       await reg.update();
@@ -135,15 +140,15 @@ async function test() {
       });
     });
     const other = await context.newPage();
-    release = next;
     for (const problem of ['missing', 'stale']) {
+      release = next;
       fault = problem;
       const before = await page.evaluate(() => window.failedUpdates);
       const count = attempts;
       assert(await open(other));
       await page.waitForFunction(n => window.failedUpdates > n, before);
       assert(attempts > count);
-      assert.equal(await other.innerText('header small'), 'v0.8.0');
+      assert.equal(await other.innerText('header small'), 'v0.8.1');
       assert.equal(await other.evaluate(() => window.nextCalendar), undefined);
       fault = 'offline';
       await context.setOffline(true);
@@ -154,7 +159,6 @@ async function test() {
       fault = '';
       await context.setOffline(false);
       await other.evaluate(async () => (await navigator.serviceWorker.ready).update());
-      release = next;
     }
 
     await page.locator('.card').filter({hasText: 'A'}).first().click();
@@ -162,20 +166,46 @@ async function test() {
     await page.fill('[name=notes]', 'TEST EDIT');
     await other.click('#create');
     await other.fill('[name=pet]', 'TEST NEW');
-    const trigger = await context.newPage();
-    assert(await open(trigger));
-    await trigger.waitForFunction(async () => !!(await navigator.serviceWorker.ready).waiting);
+    // Only reconnection triggers this update, with both forms still open.
+    await context.setOffline(true);
+    await checkConnection(page, false);
+    assert.equal(await page.evaluate(async () => !!(await navigator.serviceWorker.ready).waiting), false);
+    release = next;
+    await context.setOffline(false);
+    await checkConnection(page, true);
+    await page.waitForFunction(async () => !!(await navigator.serviceWorker.ready).waiting);
+    console.log('PASS reconnection downloads update without displaying network status');
     assert.equal(await page.inputValue('[name=notes]'), 'TEST EDIT');
     assert.equal(await other.inputValue('[name=pet]'), 'TEST NEW');
     await save();
     const finalRows = await rows();
     assert.equal(finalRows.find(r => r.pet === 'A').notes, 'TEST EDIT');
-    await trigger.close();
     await page.close();
     assert(await other.evaluate(async () => !!(await navigator.serviceWorker.ready).waiting));
     assert.equal(await other.inputValue('[name=pet]'), 'TEST NEW');
     const fresh = await context.newPage();
-    await other.close();
+    // Observe from the blank tab so closing the last client cannot discard the listener.
+    const session = await context.newCDPSession(fresh);
+    const activated = Promise.withResolvers();
+    let waitingId;
+    session.on('ServiceWorker.workerVersionUpdated', ({versions}) => {
+      for (const worker of versions) {
+        if (worker.scriptURL !== url + 'sw.js') continue;
+        if (worker.status === 'installed') waitingId ??= worker.versionId;
+        if (worker.versionId === waitingId && worker.status === 'activated') activated.resolve();
+      }
+    });
+    const timeout = setTimeout(() => activated.reject(
+      new Error(`Waiting worker ${waitingId ?? 'unknown'} did not activate within 15s`)
+    ), 15000);
+    try {
+      await session.send('ServiceWorker.enable');
+      await other.close();
+      await activated.promise;
+    } finally {
+      clearTimeout(timeout);
+      await session.detach();
+    }
     fault = 'offline';
     await context.setOffline(true);
     assert(await open(fresh));
@@ -189,7 +219,7 @@ async function test() {
     context = await launch(true);
     const restarted = context.pages()[0];
     assert(await open(restarted));
-    await restarted.waitForSelector('#offline');
+    await checkConnection(restarted, false);
     assert.equal(await restarted.innerText('header small'), 'TEST-NEXT');
     assert.deepEqual(await restarted.evaluate(() => appointments), finalRows);
     console.log('PASS offline browser restart with all records intact');

@@ -1,11 +1,4 @@
 (() => {
-  const notice = document.querySelector('#offline');
-  const showConnection = () => { notice.hidden = navigator.onLine; };
-  showConnection();
-  window.addEventListener('offline', showConnection);
-  window.addEventListener('online', showConnection);
-  window.addEventListener('pageshow', showConnection);
-
   if (!('serviceWorker' in navigator)) return;
   async function checkVersion() {
     try {
