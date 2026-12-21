@@ -7,13 +7,13 @@
   <meta name="theme-color" content="#116452">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/paw-192.png">
-  <link rel="stylesheet" href="./style.css" integrity="sha256-kC4WU/f2Gg5RSp9i8ZwUJyRwzkO1pBAZARWXj42MQE8= sha256-Dr12HX8I4DgQIlkthaVK0pRXnLKleui+DraJBgbIkAo=">
+  <link rel="stylesheet" href="./style.css" integrity="sha256-DxEGdgjBCkuYXU/c3qpt+lcWoFT/Kf59bNCWM1mAKCI= sha256-XEmZN/7kiGHfKxN4cPqIpY3hPbMWWO1fsIt3KdBAc9Q=">
   <script defer src="./storage.js" integrity="sha256-uRALSg1ofaWyreI/4hLwr3dnnDPZvlCTqfpqqSZruKg= sha256-TPcfpHLRTuWb4ONojC/p/vHd4lz1P+pjKjvAJsJJg6Q="></script>
-  <script defer src="./appointments.js" integrity="sha256-UzM/WQs2oWToYPf6lhA/jNNgCqCKoFYJquLW1b5Zim4= sha256-DWzWgrfJHSNo5SRn7bc7FBpx6AIfBsdUCFQBcZ1rh7A="></script>
-  <script defer src="./calendar.js" integrity="sha256-UG2qSzefiE5pI2BhtsGOReFBuzhiKAGgSGcfVxUtcic= sha256-IlY/c8MNuxxyAzbk6UQWbn/vSKcSP+iTYx994wLrtJU="></script>
+  <script defer src="./appointments.js" integrity="sha256-vN8N6CO7A0/tjdRrG9UsPvok/N6aUcFRDTLuvnTvajA= sha256-BuK9blF6qRTGri5awC7Y+K7ofUeNuR/ci5/SMU8T9y8="></script>
+  <script defer src="./calendar.js" integrity="sha256-UmAoGiTSfhDU70hgZDF5ZRP951sWUVD9azvtTCcqGC8= sha256-q4ToFA6Q9s/5C/jVWQftYrXUEe6THFEQO2I4D0IjzrA="></script>
   <script defer src="./backup.js" integrity="sha256-pifGzZezstO40M/zUzse30UF6F/0UlUzjJ5nOloW71I= sha256-I2GLUtKFEHUjqazbvIXd7oX+R7q/0WmPVYDUUffpHvQ="></script>
   <script defer src="./offline.js" integrity="sha256-0G4RSj5kE71r6jO52U/hsNHiJmtzWw1B7dBn5mMJ41M= sha256-RsrAeuzOuYvvICq9GMHCrX3g6TJGUVlbKH1/B8rhJu0="></script>
-  <script defer src="./customers.js" integrity="sha256-NJG85jsodIHwgKVp3dsjsgaNGFH0jUetVBd3NNJWBDY= sha256-gU8G5Siu4LorIL9QC4OYC5se1OFpQ8paIZYDHPxqoNg="></script>
+  <script defer src="./customers.js" integrity="sha256-LNUg6RTD3BgISE4TMw3MUN8sSYz4sLp7h0vghvEU7iI= sha256-heb3COAQvX0oNXiG3N+g7ZP2T+HWCFyykzNEfCmmTm4="></script>
 </head>
 <body>
   <header>
@@ -27,7 +27,7 @@
       </g>
     </svg>
     <div><h1 lang="en">The Groom Room</h1><p>Ημερολόγιο ραντεβού</p></div>
-    <small>v0.9.0</small>
+    <small>v0.9.1</small>
   </header>
   <main>
     <section class="week" aria-label="Εβδομάδα">
@@ -110,7 +110,7 @@
       <div id="existing"></div>
       <div class="pair">
         <label>Έναρξη<input name="start" inputmode="numeric" placeholder="ΩΩ:ΛΛ" maxlength="5" required></label>
-        <label>Διάρκεια (λεπτά)<input name="duration" type="number" inputmode="numeric" min="1" max="840" required value="120"></label>
+        <label>Διάρκεια (λεπτά)<input name="duration" type="number" inputmode="numeric" min="1" max="840" required></label>
       </div>
       <div id="durations" aria-label="Γρήγορη επιλογή διάρκειας">
         <button type="button" value="60">1 ώρα</button>
@@ -132,7 +132,15 @@
       <div id="petChoices"></div>
       <label>Τηλέφωνο<input name="phone" type="tel" maxlength="30"></label>
       <label>Όνομα κατοικιδίου<input name="pet" required maxlength="80"></label>
-      <label>Υπηρεσία<input name="service" required maxlength="120"></label>
+      <fieldset id="services">
+        <legend>Υπηρεσία</legend>
+        <p id="originalService" hidden></p>
+        <div>
+          <label><input type="radio" name="service" value="Μπάνιο"><span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12V5a2.5 2.5 0 0 1 4.3-1.7L9 4m-2 2 4-4M2 12h20m-19 0 1 4a4 4 0 0 0 4 3h8a4 4 0 0 0 4-3l1-4M7 19l-1 2m11-2 1 2M10 7l.5.5M13 5l.5.5M13 9l.5.5"/></svg>Μπάνιο</span></label>
+          <label><input type="radio" name="service" value="Καλλωπισμός"><span><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="5.5" cy="5.5" r="3.25"/><circle cx="5.5" cy="18.5" r="3.25"/><path d="M8 8l13 13M8 16 21 3"/></svg>Καλλωπισμός</span></label>
+          <label><input type="radio" name="service" value="Γενικό"><span><svg aria-hidden="true" viewBox="0 0 24 24"><ellipse cx="9" cy="5" rx="1.8" ry="2.6"/><ellipse cx="15" cy="5" rx="1.8" ry="2.6"/><ellipse cx="4" cy="10" rx="1.7" ry="2.3" transform="rotate(-22 4 10)"/><ellipse cx="20" cy="10" rx="1.7" ry="2.3" transform="rotate(22 20 10)"/><path d="M12 11c-2.7 0-3.5 2.5-5.7 4.8C3.6 19 6 22 9 21l3-.8 3 .8c3 1 5.4-2 2.7-5.2C15.5 13.5 14.7 11 12 11Z"/></svg>Γενικό</span></label>
+        </div>
+      </fieldset>
       <label>Τιμή σε € (προαιρετικά)<input name="price" inputmode="decimal" maxlength="12"></label>
       <label>Σημειώσεις (προαιρετικά)<textarea name="notes" rows="3" maxlength="1500"></textarea></label>
       <p id="error" role="alert"></p>

@@ -132,7 +132,7 @@ function displayDirectory() {
   call.textContent = phone ? 'Κλήση · ' + customer.phone : customer.phone;
   if (phone) call.href = 'tel:' + phone;
   else call.removeAttribute('href');
-  byId('bookCustomer').onclick = () => openEditor(null, undefined, undefined, customer);
+  byId('bookCustomer').onclick = () => openEditor(null, undefined, customer);
   byId('editCustomer').onclick = () => editRecord(false, customer);
   const pets = byId('petList');
   pets.replaceChildren();
@@ -147,7 +147,7 @@ function displayDirectory() {
       if (value) appendText(item, 'span', label + ' · ' + value);
     }
     appendText(item, 'small', 'Επεξεργασία');
-    const book = action(row, '+ Ραντεβού', () => openEditor(null, undefined, undefined, customer, pet), 'bookPet');
+    const book = action(row, '+ Ραντεβού', () => openEditor(null, undefined, customer, pet), 'bookPet');
     book.setAttribute('aria-label', 'Νέο ραντεβού για ' + pet.name);
   }
   if (!pets.childElementCount) appendText(pets, 'p', 'Δεν υπάρχουν κατοικίδια.');

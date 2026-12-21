@@ -18,7 +18,7 @@ const files = ['index.html', 'style.css', 'storage.js', 'appointments.js', 'cale
 const previous = Object.fromEntries(files.filter(f => !['offline.js','customers.js'].includes(f)).map(f =>
   [f, execFileSync('git', ['show', '8463aaa:' + f], {cwd: root})]));
 const current = Object.fromEntries([...files, 'sw.js'].map(f => [f, read(f)]));
-const next = {...current, 'index.html': current['index.html'].toString().replace('v0.9.0', 'TEST-NEXT'),
+const next = {...current, 'index.html': current['index.html'].toString().replace('v0.9.1', 'TEST-NEXT'),
   'calendar.js': current['calendar.js'].toString().replace(/\r\n/g, '\n') + '\nwindow.nextCalendar = true;\n'};
 Object.assign(next, generate(f => next[f]));
 let release = previous;
@@ -71,8 +71,10 @@ async function test() {
   };
   async function create(pet, start) {
     await page.click('#create');
-    for (const [key, value] of Object.entries({customer: 'TEST ' + pet, pet, service: 'TEST', start, duration: '60'}))
+    for (const [key, value] of Object.entries({customer: 'TEST ' + pet, pet, start, duration: '60'}))
       await page.fill('[name=' + key + ']', value);
+    if (release === previous) await page.fill('[name=service]', 'TEST');
+    else await page.getByRole('radio',{name:'Μπάνιο'}).check();
     await save();
   }
   context.on('page', target => target.on('pageerror', e => errors.push(e.message)));
@@ -108,6 +110,7 @@ async function test() {
     const card = page.locator('.card').filter({hasText: 'B'});
     await card.click();
     await page.click('#edit');
+    assert(await page.getByRole('radio',{name:'Μπάνιο'}).isChecked());
     await page.fill('[name=start]', '13:00');
     await save();
     await card.click();
@@ -152,7 +155,7 @@ async function test() {
       assert(await open(other));
       await page.waitForFunction(n => window.failedUpdates > n, before);
       assert(attempts > count);
-      assert.equal(await other.innerText('header small'), 'v0.9.0');
+      assert.equal(await other.innerText('header small'), 'v0.9.1');
       assert.equal(await other.evaluate(() => window.nextCalendar), undefined);
       fault = 'offline';
       await context.setOffline(true);

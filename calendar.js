@@ -100,7 +100,7 @@ function renderTimeline(section, active) {
       button.className = 'free';
       button.setAttribute('aria-label', 'Νέο ραντεβού στις ' + clockTime(start) + ', διαθέσιμο έως ' + clockTime(end));
       if (next - start >= 15) button.textContent = '+ ' + clockTime(start);
-      button.onclick = () => openEditor(null, start, end);
+      button.onclick = () => openEditor(null, start);
       place(button, start, next);
       t = next;
     }

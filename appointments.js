@@ -205,7 +205,17 @@ async function save(candidate, openSms = false, link = null) {
 }
 
 function values() {
-  return Object.fromEntries([...new FormData(booking)].map(([key, value]) => [key, value.trim()]));
+  const result = Object.fromEntries([...new FormData(booking)].map(([key, value]) => [key, value.trim()]));
+  // An older free-text service remains unchanged until a radio is selected.
+  if (!result.service && current) result.service = current.service;
+  return result;
+}
+
+const originalService = document.querySelector('#originalService');
+function showOriginalService() {
+  const original = current?.service && !fields.service.value;
+  originalService.hidden = !original;
+  originalService.textContent = original ? 'Τρέχουσα υπηρεσία · ' + current.service : '';
 }
 
 const opening = 8 * 60;
@@ -260,8 +270,10 @@ function updateSchedule() {
   const conflict = busy.find(a => overlaps(a, start, duration));
   const rejected = valid && Number.isInteger(start) && (!withinHours(start, duration) || conflict);
   if (rejected) fields.start.value = '';
-  finish.classList.toggle('danger', !valid || Boolean(rejected));
-  if (!valid) finish.textContent = 'Δώσε διάρκεια από 1 λεπτό έως 14 ώρες.';
+  const pending = fields.duration.value === '' && !fields.duration.validity.badInput;
+  finish.classList.toggle('danger', (!pending && !valid) || Boolean(rejected));
+  if (pending) finish.textContent = 'Επίλεξε ή συμπλήρωσε διάρκεια';
+  else if (!valid) finish.textContent = 'Δώσε διάρκεια από 1 λεπτό έως 14 ώρες.';
   else if (rejected) finish.textContent = conflict
     ? 'Σύγκρουση με ' + interval(conflict) + ' · ' + conflict.pet + '. Διάλεξε άλλη ώρα.'
     : 'Διάλεξε ώρα ώστε το ραντεβού να είναι εντός 08:00–22:00.';
@@ -271,12 +283,14 @@ function updateSchedule() {
   durations.forEach(button => button.setAttribute('aria-pressed', String(Number(button.value) === duration)));
   for (const button of slots.children) {
     const t = Number(button.value);
-    const conflicts = valid ? busy.filter(a => overlaps(a, t, duration)) : [];
-    if (!withinHours(t, duration) || conflicts.length) {
+    // Until a duration is entered, only check whether the start itself is free.
+    const span = pending ? 1 : duration;
+    const conflicts = busy.filter(a => overlaps(a, t, span));
+    if (!withinHours(t, span) || conflicts.length) {
       button.removeAttribute('aria-pressed');
       button.setAttribute('aria-haspopup', 'dialog');
       button.setAttribute('aria-label', clockTime(t) + ' · Μη διαθέσιμη, προβολή αιτίας');
-      button.onclick = () => showSlotInfo(t, duration, conflicts);
+      button.onclick = () => showSlotInfo(t, span, conflicts);
     } else {
       button.removeAttribute('aria-haspopup');
       button.removeAttribute('aria-label');
@@ -307,7 +321,7 @@ fields.start.onchange = () => {
   if (Number.isInteger(readStart())) fields.start.value = clockTime(readStart());
 };
 
-function openEditor(a, freeStart, freeEnd, customer, pet) {
+function openEditor(a, freeStart, customer, pet) {
   current = a;
   details.close();
   booking.reset();
@@ -324,12 +338,11 @@ function openEditor(a, freeStart, freeEnd, customer, pet) {
   }
   if (!a) {
     const preferred = freeStart ?? 9 * 60;
-    if (freeEnd !== undefined) fields.duration.value = Math.min(120, freeEnd - preferred);
-    if (!otherBookings(appointments, fields.date.value).some(item =>
-      overlaps(item, preferred, fields.duration.valueAsNumber))) {
+    if (!otherBookings(appointments, fields.date.value).some(item => overlaps(item, preferred, 1))) {
       fields.start.value = clockTime(preferred);
     }
   }
+  showOriginalService();
   chooseDate(new Date(fields.date.value));
   saveSms.hidden = Boolean(a);
   saveSms.disabled = true;
@@ -343,12 +356,13 @@ function openEditor(a, freeStart, freeEnd, customer, pet) {
 function invalid(field, message) {
   errorText.textContent = message;
   field.setAttribute('aria-invalid', 'true');
-  field.after(errorText);
+  (field.closest('#services') || field).after(errorText);
   field.focus();
   field.scrollIntoView({block: 'center'});
 }
 
 booking.oninput = event => {
+  if (event.target.name === 'service') showOriginalService();
   saveSms.disabled = Boolean(current) || !contactNumber(fields.phone.value);
   booking.querySelectorAll('[aria-invalid]').forEach(node => node.removeAttribute('aria-invalid'));
   errorText.textContent = '';
@@ -369,6 +383,7 @@ booking.onsubmit = event => {
       return invalid(field, 'Συμπλήρωσε σωστά το πεδίο «' + field.labels[0].firstChild.textContent + '».');
     }
   }
+  if (!a.service) return invalid(fields.service[0], 'Επίλεξε υπηρεσία.');
   a.start = readStart();
   a.duration = Number(a.duration);
   if (!withinHours(a.start, a.duration)) return invalid(fields.start, 'Δώσε έγκυρη ώρα σε μορφή ΩΩ:ΛΛ με λήξη έως τις 22:00.');
