@@ -211,6 +211,29 @@ function readStart() {
   return match ? Number(match[1]) * 60 + Number(match[2]) : NaN;
 }
 
+function showSlotInfo(start, duration, conflicts) {
+  const popup = document.querySelector('#slotInfo');
+  const reasons = document.querySelector('#slotReasons');
+  document.querySelector('#slotTitle').textContent = clockTime(start) + ' · Μη διαθέσιμη';
+  reasons.replaceChildren();
+  if (!Number.isInteger(duration) || duration <= 0 || duration > closing - opening) {
+    appendText(reasons, 'p', 'Δώσε διάρκεια από 1 λεπτό έως 14 ώρες.');
+  } else if (!withinHours(start, duration)) {
+    appendText(reasons, 'p', 'Με αυτή τη διάρκεια το ραντεβού τελειώνει μετά τις 22:00. Ωράριο 08:00–22:00.');
+  }
+  for (const a of conflicts) {
+    const item = document.createElement('section');
+    appendText(item, 'strong', interval(a));
+    for (const [label, value] of [['Πελάτης', a.customer], ['Κατοικίδιο', a.pet],
+      ['Υπηρεσία', a.service], ['Τηλέφωνο', a.phone]]) {
+      if (value) appendText(item, 'div', label + ': ' + value);
+    }
+    reasons.append(item);
+  }
+  popup.showModal();
+  popup.scrollTop = 0;
+}
+
 function updateSchedule() {
   const start = readStart();
   const duration = fields.duration.valueAsNumber;
@@ -235,8 +258,18 @@ function updateSchedule() {
   durations.forEach(button => button.setAttribute('aria-pressed', String(Number(button.value) === duration)));
   for (const button of slots.children) {
     const t = Number(button.value);
-    button.disabled = !withinHours(t, duration) || busy.some(a => overlaps(a, t, duration));
-    button.setAttribute('aria-pressed', String(t === start && !button.disabled));
+    const conflicts = valid ? busy.filter(a => overlaps(a, t, duration)) : [];
+    if (!withinHours(t, duration) || conflicts.length) {
+      button.removeAttribute('aria-pressed');
+      button.setAttribute('aria-haspopup', 'dialog');
+      button.setAttribute('aria-label', clockTime(t) + ' · Μη διαθέσιμη, προβολή αιτίας');
+      button.onclick = () => showSlotInfo(t, duration, conflicts);
+    } else {
+      button.removeAttribute('aria-haspopup');
+      button.removeAttribute('aria-label');
+      button.setAttribute('aria-pressed', String(t === start));
+      button.onclick = () => setScheduleField(fields.start, clockTime(t));
+    }
   }
 }
 
@@ -253,7 +286,6 @@ for (let t = opening; t < closing; t += 30) {
   button.type = 'button';
   button.value = t;
   button.textContent = clockTime(t);
-  button.onclick = () => setScheduleField(fields.start, clockTime(t));
   slots.append(button);
 }
 

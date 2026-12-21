@@ -25,7 +25,7 @@
       </g>
     </svg>
     <div><h1 lang="en">The Groom Room</h1><p>Ημερολόγιο ραντεβού</p></div>
-    <small>v0.5.0</small>
+    <small>v0.5.1</small>
   </header>
   <main>
     <section class="week" aria-label="Εβδομάδα">
@@ -113,6 +113,10 @@
       <button class="primary">Αποθήκευση</button>
       <button type="button" class="close secondary">Επιστροφή</button>
     </form>
+  </dialog>
+  <dialog id="slotInfo" aria-labelledby="slotTitle">
+    <div class="bar"><h2 id="slotTitle"></h2><button type="button" class="close" aria-label="Κλείσιμο">×</button></div>
+    <div id="slotReasons"></div>
   </dialog>
   <dialog id="details" aria-labelledby="detailTitle">
     <div class="bar"><h2 id="detailTitle">Ραντεβού</h2><button class="close" aria-label="Κλείσιμο">×</button></div>

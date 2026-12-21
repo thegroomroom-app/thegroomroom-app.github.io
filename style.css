@@ -121,7 +121,11 @@ dl { margin-top: 0 }
 #durations [aria-pressed=true] { background: var(--green); color: white; border-color: var(--green) }
 #slots button,#durations button { min-height: 44px }
 #slots button { background: #e7f3ed; color: var(--green); font-size: 1rem; font-variant-numeric: tabular-nums }
-#slots button:disabled { opacity: 1; background: #f1f1ef; text-decoration: line-through; color: #696d69; cursor: default }
+#slots [aria-haspopup=dialog] { background: #f1f1ef; text-decoration: line-through; color: #696d69 }
+#slotInfo { max-height: 76dvh; padding: 0 16px 16px }
+#slotReasons p { margin: 0; padding: 10px; background: #f1f1ef; border-radius: 12px }
+#slotReasons section { margin-top: 8px; padding: 12px; background: #f3f7fa; border-left: 3px solid #286595; border-radius: 8px; font-size: .92rem }
+#slotReasons strong { display: block; margin-bottom: 5px; font-size: 1rem }
 #slots [aria-pressed=true],#monthGrid [aria-pressed=true] { background: var(--green); color: white }
 .key { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: .75rem; color: var(--muted); margin-top: 10px }
 .key span::before { content: ""; display: inline-block; width: 10px; height: 10px; background: #c7e6d6; border-radius: 3px; margin-right: 4px }
