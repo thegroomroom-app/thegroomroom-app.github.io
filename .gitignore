@@ -1,0 +1,11 @@
+# Τοπικά αντίγραφα ασφαλείας και εξαγωγές δεδομένων
+/backups/
+/exports/
+*.backup.json
+
+# Τοπικές ρυθμίσεις και αρχεία συστήματος
+.env
+.env.*
+Thumbs.db
+Desktop.ini
+.DS_Store

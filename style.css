@@ -1,0 +1,63 @@
+* { box-sizing: border-box }
+:root { font: 16px/1.45 system-ui, sans-serif; color: #183e35; background: #f5f8f5; --green: #116452; --muted: #556d66 }
+body { margin: auto; max-width: 720px; padding: 0 clamp(12px,4vw,28px) calc(118px + env(safe-area-inset-bottom)) }
+h1,h2,h3,p { margin: 0 }
+h1 { font: bold clamp(22px,6.6vw,30px)/1.2 Georgia,serif; letter-spacing: -.7px }
+h2,h3 { font-size: 1.12rem }
+p { color: var(--muted); font-size: .9rem }
+button { cursor: pointer; color: inherit; background: none; border: 0; font: inherit; font-weight: 600; min-height: 46px; border-radius: 12px; padding: 0; touch-action: manipulation }
+button:hover { background: #e7f2eb }
+button:focus-visible { outline: 3px solid #ba6329; outline-offset: 1px }
+button:active { transform: scale(.97) }
+button svg { width: 23px; height: 23px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; display: block; margin: auto }
+header,.heading,.toolbar,.primary,nav { display: flex; align-items: center }
+header { gap: 12px; padding: clamp(18px,4vh,36px) 0 24px }
+.logo { width: 48px; color: #fff7df; background: var(--green); border-radius: 16px }
+header small,.heading span,#today { color: var(--green); background: #e0efe7; padding: 5px 10px; font-size: .78rem; font-weight: 650; border-radius: 20px; white-space: nowrap }
+header small { margin-left: auto }
+.week,.empty,dialog { background: white; border-radius: 22px; border: 1px solid #dee8e1; box-shadow: 0 4px 14px #143d3206 }
+.week { padding: 10px 8px 14px }
+.toolbar { padding: 0 4px 10px; gap: 2px }
+.toolbar button { min-width: 42px }
+.toolbar h2 { font-size: clamp(.88rem,4vw,1.08rem); text-align: center; flex: 1; text-wrap: balance }
+#today { margin-left: 4px; min-height: 40px; border-radius: 12px }
+#today:hover { background: #cee6d9 }
+#days { display: grid; grid-template-columns: repeat(7,1fr); gap: 2px }
+#days button { position: relative; font-size: .76rem; color: var(--muted); padding: 9px 0 13px }
+#days strong { display: block; font-size: 1.1rem; margin-top: 3px }
+#days [aria-current]::after { content: ""; position: absolute; width: 6px; height: 6px; background: currentColor; bottom: 5px; left: calc(50% - 3px); border-radius: 50% }
+#days [aria-pressed=true],.primary { background: var(--green); color: white }
+.heading { justify-content: space-between; gap: 6px; margin: 26px 0 12px }
+.heading h2 { font-size: clamp(1rem,4.2vw,1.2rem) }
+.heading span { background: #e8eee9; color: var(--muted) }
+.empty { text-align: center; padding: clamp(16px,3vh,32px) 8px }
+.dog { display: block; margin: 0 auto 10px; height: clamp(92px,16vh,152px) }
+.empty p { margin-top: 5px }
+.primary { width: 100%; justify-content: center; gap: 9px; min-height: 54px; margin-top: 20px; border-radius: 16px }
+.primary svg { margin: 0 }
+.primary:hover { background: #104c40 }
+.note { text-align: center; font-size: .8rem; margin-top: 9px }
+nav { position: fixed; bottom: 0; left: 0; right: 0; margin: auto; max-width: 720px; background: white; border-top: 1px solid #dee8e1; padding: 7px 8px calc(7px + env(safe-area-inset-bottom)); align-items: stretch }
+nav button { flex: 1; padding: 6px 0; font-size: .8rem; color: var(--muted) }
+nav svg { margin: 0 auto 3px }
+nav small { display: block; font-weight: 400 }
+nav [aria-current] { color: var(--green); background: #e7f3ed }
+dialog { width: min(90%,360px); padding: 24px; color: inherit }
+dialog p { margin-top: 10px }
+dialog::backdrop { background: #112d2666 }
+@media (max-height: 740px) {
+  header { padding: 12px 0 }
+  .heading { margin-top: 14px }
+  .empty { padding: 12px 4px }
+  .dog { height: 82px }
+  .primary { margin-top: 12px }
+}
+@media (max-height: 620px) {
+  .dog { display: none }
+}
+@media (max-width: 350px) {
+  header { gap: 7px }
+  .logo { width: 39px }
+  header small { padding: 4px 6px }
+  .week { padding-inline: 3px }
+}
