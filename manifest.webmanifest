@@ -2,7 +2,7 @@
   "name": "The Groom Room",
   "short_name": "The Groom Room",
   "lang": "el",
-  "id": "/the-groom-room/",
+  "id": "/",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
