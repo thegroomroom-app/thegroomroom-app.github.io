@@ -9,6 +9,7 @@ async function loadAppointments() {
     appointments = await transact(database, 'readonly', store => store.getAll());
     status.hidden = true;
     document.querySelector('#create').disabled = false;
+    document.querySelector('#settingsButton').disabled = false;
   } catch {
     status.textContent = 'Αδυναμία φόρτωσης ραντεβού. Έλεγξε την πρόσβαση στον τοπικό χώρο και άνοιξε ξανά την εφαρμογή.';
   }
@@ -60,6 +61,7 @@ function renderAgenda(date) {
   const list = document.querySelector('#agenda');
   const records = appointments.filter(a => a.date === date).sort((a, b) => a.start - b.start);
   const count = activeCount(date);
+  if (typeof updateReminder === 'function') updateReminder();
   const cancelled = records.length - count;
   document.querySelector('.heading span').textContent = count + ' ραντεβού';
   document.querySelector('.empty').hidden = records.length > 0;
