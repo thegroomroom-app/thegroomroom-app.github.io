@@ -1,4 +1,5 @@
 const {chromium} = require('playwright');
+const waitForWaitingWorker = require('./waiting.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const http = require('node:http');
@@ -38,13 +39,13 @@ async function testServices(browser, url) {
   const before = await previous.evaluate(() => snapshot());
   release = current;
   await previous.evaluate(async () => (await navigator.serviceWorker.ready).update());
-  await previous.waitForFunction(async () => !!(await navigator.serviceWorker.ready).waiting);
+  await waitForWaitingWorker(previous);
   const page = await context.newPage();
   await require('./activation.cjs')(context,page,previous,url);
   await context.setOffline(true);
   assert((await page.goto(url)).fromServiceWorker());
   await page.waitForSelector('#create:enabled');
-  assert.equal(await page.innerText('header small'),'v0.9.2');
+  assert.equal(await page.innerText('header small'),'v0.9.3');
   assert.deepEqual(await page.evaluate(() => snapshot()),before);
   await page.locator('#agenda .free').first().tap();
   assert.equal(await page.inputValue('#booking [name=duration]'),'');
@@ -105,7 +106,7 @@ async function testHours(browser, url) {
   const before = await previous.evaluate(() => snapshot());
   release = current;
   await previous.evaluate(async () => (await navigator.serviceWorker.ready).update());
-  await previous.waitForFunction(async () => !!(await navigator.serviceWorker.ready).waiting);
+  await waitForWaitingWorker(previous);
   const p = await context.newPage();
   await require('./activation.cjs')(context,p,previous,url);
   await context.setOffline(true);
@@ -113,7 +114,7 @@ async function testHours(browser, url) {
   await p.waitForSelector('#create:enabled');
   const data = () => p.evaluate(() => snapshot());
   assert.deepEqual(await data(),before);
-  assert.equal(await p.innerText('header small'),'v0.9.2');
+  assert.equal(await p.innerText('header small'),'v0.9.3');
   const bounds = async () => {
     const times = await p.locator('.timeline time').allTextContents();
     return [times[0],times.at(-1)];
@@ -287,14 +288,14 @@ async function test() {
     assert.equal(legacy.records.length,2);
     release = current;
     await p.evaluate(async () => (await navigator.serviceWorker.ready).update());
-    await p.waitForFunction(async () => !!(await navigator.serviceWorker.ready).waiting);
+    await waitForWaitingWorker(p);
     const fresh = await context.newPage();
     await require('./activation.cjs')(context,fresh,p,url);
     p = fresh;
     await context.setOffline(true);
     assert((await p.goto(url)).fromServiceWorker());
     await p.waitForSelector('#create:enabled');
-    assert.equal(await p.innerText('header small'),'v0.9.2');
+    assert.equal(await p.innerText('header small'),'v0.9.3');
     assert.deepEqual(await data(),{appointments:legacy.records,customers:[],pets:[]});
     assert.equal(await p.evaluate(() => database.version),2);
     await p.locator('#agenda .card').first().click();

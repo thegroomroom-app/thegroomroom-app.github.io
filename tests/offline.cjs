@@ -5,6 +5,7 @@ const http = require('node:http');
 const path = require('node:path');
 const {execFileSync} = require('node:child_process');
 const {chromium} = require('playwright');
+const waitForWaitingWorker = require('./waiting.cjs');
 const generate = require('../tools/shell.cjs');
 const root = path.resolve(__dirname, '..');
 const read = file => fs.readFileSync(path.join(root, file));
@@ -18,7 +19,7 @@ const files = ['index.html', 'style.css', 'storage.js', 'appointments.js', 'cale
 const previous = Object.fromEntries(files.filter(f => !['offline.js','customers.js'].includes(f)).map(f =>
   [f, execFileSync('git', ['show', '8463aaa:' + f], {cwd: root})]));
 const current = Object.fromEntries([...files, 'sw.js'].map(f => [f, read(f)]));
-const next = {...current, 'index.html': current['index.html'].toString().replace('v0.9.2', 'TEST-NEXT'),
+const next = {...current, 'index.html': current['index.html'].toString().replace('v0.9.3', 'TEST-NEXT'),
   'calendar.js': current['calendar.js'].toString().replace(/\r\n/g, '\n') + '\nwindow.nextCalendar = true;\n'};
 Object.assign(next, generate(f => next[f]));
 let release = previous;
@@ -69,6 +70,22 @@ async function test() {
     await page.click('#booking .primary');
     await page.waitForSelector('#editor', {state: 'hidden'});
   };
+  async function checkCounts(count) {
+    await page.click('#create');
+    await page.click('#dateChoice');
+    for (const grid of ['#days', '#monthGrid']) {
+      const selected = page.locator(grid + ' [aria-pressed=true]');
+      assert.equal(await selected.getAttribute('data-count'), String(count));
+      assert.equal(await selected.evaluate(b => getComputedStyle(b,'::after').content), '"' + count + '"');
+      assert.equal(await selected.evaluate(b => getComputedStyle(b,'::after').color), 'rgb(255, 255, 255)');
+      const today = page.locator(grid + ' [aria-current=date]');
+      assert.equal(await today.getAttribute('data-count'), String(count));
+      assert.notEqual(await today.evaluate(b => getComputedStyle(b).boxShadow), 'none');
+      const empty = page.locator(grid + ' button:not([data-count])').first();
+      assert.equal(await empty.evaluate(b => getComputedStyle(b,'::after').content), 'none');
+    }
+    await page.click('#editor .close');
+  }
   async function create(pet, start) {
     await page.click('#create');
     for (const [key, value] of Object.entries({customer: 'TEST ' + pet, pet, start, duration: '60'}))
@@ -102,23 +119,72 @@ async function test() {
     assert(await open(page, 'index.html?offline'));
     await checkConnection(page, false);
     await page.click('#next');
+    for (const index of [5, 6]) {
+      await page.locator('#days button').nth(index).click();
+      await page.click('#create');
+      await page.click('#dateChoice');
+      for (const grid of ['#days', '#monthGrid']) {
+        const selected = page.locator(grid + ' .weekend[aria-pressed=true]');
+        assert.equal(await selected.evaluate(b => getComputedStyle(b).backgroundColor), 'rgb(17, 100, 82)');
+        const weekend = page.locator(grid + ' .weekend[aria-pressed=false]').first();
+        assert.equal(await weekend.evaluate(b => getComputedStyle(b).backgroundColor), 'rgb(243, 241, 236)');
+        assert(await weekend.isEnabled());
+      }
+      assert.equal(await page.locator('#days .weekend').count(), 2);
+      await page.click('#dateChoice');
+      await page.click('#durations [value="60"]');
+      assert.equal(await page.locator('#slots [aria-pressed]:visible').count(), 28);
+      await page.click('#editor .close');
+      await page.click('#confirmAction .primary');
+    }
+    console.log('PASS weekend colors, selection and available hours in both offline calendars');
     await page.click('#today');
     await page.click('#weekView');
     assert.equal(await page.locator('.card').count(), 1);
     await page.click('#dayView');
+    await checkCounts(1);
     await create('B', '12:00');
+    await checkCounts(2);
     const card = page.locator('.card').filter({hasText: 'B'});
     await card.click();
     await page.click('#edit');
     assert(await page.getByRole('radio',{name:'Μπάνιο'}).isChecked());
     await page.fill('[name=start]', '13:00');
+    await page.fill('[name=duration]', '120');
+    await page.click('#dateChoice');
+    const anotherDay = page.locator('#monthGrid button:not([aria-current])').first();
+    await anotherDay.click();
     await save();
+    assert.equal(await page.locator('#days [aria-pressed=true]').getAttribute('data-count'), '1');
+    await page.click('#create');
+    await page.click('#dateChoice');
+    const originalDate = page.locator('#monthGrid [aria-current=date]');
+    assert.equal(await originalDate.getAttribute('data-count'), '1');
+    assert.equal(await originalDate.evaluate(b => getComputedStyle(b,'::after').color), 'rgb(17, 100, 82)');
+    assert.equal(await page.locator('#monthGrid [data-count]').count(), 2);
+    await page.click('#editor .close');
+    await card.click();
+    await page.click('#edit');
+    await page.click('#dateChoice');
+    await page.click('#pickToday');
+    await save();
+    await checkCounts(2);
     await card.click();
     await page.click('#complete');
     await page.waitForSelector('.card.completed');
+    await checkCounts(2);
     await card.click();
     await page.click('#restore');
     await page.waitForSelector('#details', {state: 'hidden'});
+    await card.click();
+    await page.click('#cancel');
+    await page.click('#confirmAction .primary');
+    await page.waitForSelector('.card.cancelled');
+    await checkCounts(1);
+    await card.click();
+    await page.click('#restore');
+    await page.waitForSelector('#details', {state: 'hidden'});
+    await checkCounts(2);
     await card.click();
     await page.click('#cancel');
     await page.click('#confirmAction .primary');
@@ -130,6 +196,8 @@ async function test() {
     assert.equal(saved.find(r => r.pet === 'B').status, 'cancelled');
     assert(await open(page));
     assert.deepEqual(await rows(), saved);
+    await checkCounts(1);
+    console.log('PASS offline week and month counts, date moves, duration, completion, cancellation, restore and reload');
     console.log('PASS offline start, calendar, create, edit, complete, restore, cancel, reload');
 
     fault = '';
@@ -155,7 +223,7 @@ async function test() {
       assert(await open(other));
       await page.waitForFunction(n => window.failedUpdates > n, before);
       assert(attempts > count);
-      assert.equal(await other.innerText('header small'), 'v0.9.2');
+      assert.equal(await other.innerText('header small'), 'v0.9.3');
       assert.equal(await other.evaluate(() => window.nextCalendar), undefined);
       fault = 'offline';
       await context.setOffline(true);
@@ -180,7 +248,7 @@ async function test() {
     release = next;
     await context.setOffline(false);
     await checkConnection(page, true);
-    await page.waitForFunction(async () => !!(await navigator.serviceWorker.ready).waiting);
+    await waitForWaitingWorker(page);
     console.log('PASS reconnection downloads update without displaying network status');
     assert.equal(await page.inputValue('#booking [name=notes]'), 'TEST EDIT');
     assert.equal(await other.inputValue('[name=pet]'), 'TEST NEW');

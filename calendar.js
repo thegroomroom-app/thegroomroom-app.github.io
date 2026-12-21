@@ -160,7 +160,8 @@ function render() {
 
 function markDate(button, date, choice, now) {
   const count = activeCount(dayKey(date));
-  button.classList.toggle('booked', count > 0);
+  if ([0, 6].includes(date.getUTCDay())) button.classList.add('weekend');
+  if (count) button.dataset.count = count;
   button.setAttribute('aria-label', fullDate.format(date) + ' ' + date.getUTCFullYear() + ', ' + count + ' ραντεβού');
   button.setAttribute('aria-pressed', String(+date === +choice));
   if (+date === +now) button.setAttribute('aria-current', 'date');
