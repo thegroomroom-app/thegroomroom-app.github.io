@@ -14,6 +14,7 @@ async function loadAppointments() {
     status.textContent = 'Αδυναμία φόρτωσης ραντεβού. Έλεγξε την πρόσβαση στον τοπικό χώρο και άνοιξε ξανά την εφαρμογή.';
   }
   render();
+  autoBackup();
 }
 const statusLabels = {
   scheduled: 'Προγραμματισμένο',
@@ -61,7 +62,6 @@ function renderAgenda(date) {
   const list = document.querySelector('#agenda');
   const records = appointments.filter(a => a.date === date).sort((a, b) => a.start - b.start);
   const count = activeCount(date);
-  if (typeof updateReminder === 'function') updateReminder();
   const cancelled = records.length - count;
   document.querySelector('.heading span').textContent = count + ' ραντεβού';
   document.querySelector('.empty').hidden = records.length > 0;
@@ -138,6 +138,7 @@ function save(candidate) {
     details.close();
     selected = new Date(candidate.date + 'T00:00:00Z');
     render();
+    autoBackup();
   }
 
   const conflicts = appointments.filter(a => a !== current && a.date === candidate.date &&

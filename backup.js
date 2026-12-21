@@ -1,50 +1,14 @@
 const settings = document.querySelector('#settings');
 const controls = document.querySelector('#backupControls');
-const passphrase = document.querySelector('#passphrase');
-const repeatPass = document.querySelector('#repeatPass');
 const backupFile = document.querySelector('#backupFile');
 const backupResult = document.querySelector('#backupResult');
-const exportKey = 'TheGroomRoom.lastExport';
-const encoder = new TextEncoder();
-const signature = encoder.encode('TGR1');
+const exportKey = 'TheGroomRoom.jsonAttempt';
 const maxBytes = 32 * 1024 * 1024;
 
 function localStamp(time) {
   return new Date(time).toLocaleString('el-GR', {
     dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Athens'
   });
-}
-
-function updateReminder() {
-  let last = 0;
-  try { last = Number(localStorage.getItem(exportKey)); } catch { /* Η ημερομηνία είναι προαιρετική. */ }
-  if (!Number.isFinite(+new Date(last))) last = 0;
-  const due = !last || Date.now() - last >= 7 * 86400000;
-  document.querySelector('#lastExport').textContent = 'Τελευταία εξαγωγή: ' +
-    (last ? localStamp(last) : 'Καμία σε αυτή τη συσκευή');
-  const reminder = document.querySelector('#reminder');
-  reminder.hidden = !due || !appointments.length;
-  reminder.textContent = last ? 'Πέρασαν 7 ημέρες ή περισσότερες. Δημιούργησε νέο αντίγραφο στις Ρυθμίσεις.' :
-    'Δημιούργησε το πρώτο αντίγραφο ασφαλείας στις Ρυθμίσεις.';
-  document.querySelector('#backupHint').hidden = reminder.hidden;
-}
-
-async function deriveKey(password, salt) {
-  const material = await crypto.subtle.importKey('raw', encoder.encode(password),
-    'PBKDF2', false, ['deriveKey']);
-  return crypto.subtle.deriveKey(
-    {name: 'PBKDF2', hash: 'SHA-256', iterations: 600000, salt},
-    material, {name: 'AES-GCM', length: 256}, false, ['encrypt', 'decrypt']
-  );
-}
-
-async function encryptedFile(records, password, exportedAt) {
-  const salt = crypto.getRandomValues(new Uint8Array(16));
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const payload = encoder.encode(JSON.stringify({schemaVersion, exportedAt, records}));
-  const key = await deriveKey(password, salt);
-  const bytes = await crypto.subtle.encrypt({name: 'AES-GCM', iv, additionalData: signature}, key, payload);
-  return new Blob([signature, salt, iv, bytes], {type: 'application/octet-stream'});
 }
 
 function validDate(value) {
@@ -72,16 +36,10 @@ function validRecords(records) {
   });
 }
 
-async function readBackup(file, password) {
-  if (file.size <= 48 || file.size > maxBytes) throw new Error('size');
-  const data = new Uint8Array(await file.arrayBuffer());
-  if (!signature.every((byte, i) => data[i] === byte)) throw new Error('format');
-  const key = await deriveKey(password, data.slice(4, 20));
-  const plain = await crypto.subtle.decrypt({
-    name: 'AES-GCM', iv: data.slice(20, 32), additionalData: signature
-  }, key, data.subarray(32));
-  const backup = JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(plain));
-  if (backup.schemaVersion !== schemaVersion || !Number.isSafeInteger(backup.exportedAt) ||
+async function readBackup(file) {
+  if (!file.size || file.size > maxBytes) throw new Error('size');
+  const backup = JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(await file.arrayBuffer()));
+  if (backup?.format !== 'TheGroomRoom' || backup.schemaVersion !== schemaVersion || !Number.isSafeInteger(backup.exportedAt) ||
       backup.exportedAt <= 0 || !Number.isFinite(+new Date(backup.exportedAt)) ||
       !validRecords(backup.records)) throw new Error('schema');
   return backup;
@@ -93,31 +51,46 @@ function report(message, failed = false) {
   if (message) backupResult.scrollIntoView({block: 'nearest'});
 }
 
-function clearPasswords() {
-  passphrase.value = '';
-  repeatPass.value = '';
+function requestBackup(automatic = false) {
+  // Το κλείδωμα αποτρέπει ταυτόχρονες λήψεις από δύο καρτέλες.
+  const attempt = () => exportAll(automatic);
+  return navigator.locks ? navigator.locks.request(exportKey, attempt) : attempt();
 }
 
-async function exportAll() {
-  const password = passphrase.value;
-  if (password.trim().length < 12) return report('Διάλεξε κωδικό με τουλάχιστον 12 χαρακτήρες.', true);
-  if (password !== repeatPass.value) return report('Οι δύο κωδικοί δεν ταιριάζουν.', true);
-  const records = await transact(database, 'readonly', store => store.getAll());
-  if (!validRecords(records)) return report('Υπάρχουν μη έγκυρες εγγραφές. Η εξαγωγή διακόπηκε.', true);
+function autoBackup() {
+  if (!database || document.hidden || !document.querySelector('#loadStatus').hidden) return;
+  requestBackup(true).catch(() => {
+    backupResult.classList.add('failure');
+    backupResult.textContent = 'Δεν έγινε αυτόματη εξαγωγή. Δοκίμασε χειροκίνητα.';
+  });
+}
+
+async function exportAll(automatic) {
   const now = Date.now();
-  const file = await encryptedFile(records, password, now);
-  if (file.size > maxBytes) return report('Το αντίγραφο υπερβαίνει το όριο των 32 MiB.', true);
+  const day = athens.format(new Date(now));
+  const previous = automatic ? JSON.parse(localStorage.getItem(exportKey)) : null;
+  if (previous?.day === day) return;
+
+  const records = await transact(database, 'readonly', store => store.getAll());
+  if (automatic && !records.length) return;
+  if (!validRecords(records)) throw new Error('records');
+  // Η getAll επιστρέφει σταθερή σειρά κλειδιών. Η ώρα εξαγωγής δεν συμμετέχει.
+  const bytes = new TextEncoder().encode(JSON.stringify(records));
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  const fingerprint = btoa(String.fromCharCode(...new Uint8Array(digest)));
+  if (previous?.fingerprint === fingerprint) return;
+
+  const payload = {format: 'TheGroomRoom', schemaVersion, exportedAt: now, records};
+  const file = new Blob([JSON.stringify(payload)], {type: 'application/json'});
+  if (file.size > maxBytes) throw new Error('size');
   const link = document.createElement('a');
   link.href = URL.createObjectURL(file);
-  link.download = 'TheGroomRoom-' + athens.format(new Date(now)) + '.backup';
+  link.download = 'TheGroomRoom-' + day + '.json';
   link.click();
   setTimeout(() => URL.revokeObjectURL(link.href), 60000);
-  clearPasswords();
-  let note = '';
-  try { localStorage.setItem(exportKey, String(now)); }
-  catch { note = ' Δεν αποθηκεύτηκε η ημερομηνία εξαγωγής.'; }
-  updateReminder();
-  report('Ξεκίνησε η λήψη για ' + records.length + ' ραντεβού. Έλεγξε το αρχείο στις λήψεις.' + note);
+  // Ο browser δεν επιστρέφει αποτέλεσμα αποθήκευσης.
+  localStorage.setItem(exportKey, JSON.stringify({day, fingerprint}));
+  if (!automatic) report('Ζητήθηκε λήψη για ' + records.length + ' ραντεβού. Έλεγξε τις Λήψεις.');
 }
 
 async function replaceAll(records) {
@@ -135,20 +108,21 @@ async function replaceAll(records) {
   appointments = records;
   current = null;
   render();
+  autoBackup();
   backupFile.value = '';
   report('Η επαναφορά ολοκληρώθηκε. Ραντεβού: ' + records.length + '.');
 }
 
 async function previewRestore() {
   const file = backupFile.files[0];
-  if (!file || !passphrase.value) return report('Επίλεξε αρχείο και συμπλήρωσε τον κωδικό του.', true);
+  if (!file) return;
+  backupFile.value = '';
   let backup;
   try {
-    backup = await readBackup(file, passphrase.value);
+    backup = await readBackup(file);
   } catch {
-    return report('Έλεγξε τον κωδικό. Το αρχείο μπορεί να είναι κατεστραμμένο ή ασύμβατο. Δεν άλλαξε κανένα ραντεβού.', true);
+    return report('Μη έγκυρο ή ασύμβατο αντίγραφο. Επίλεξε αρχείο JSON του The Groom Room. Δεν άλλαξε κανένα ραντεβού.', true);
   }
-  clearPasswords();
   const count = await transact(database, 'readonly', store => store.count());
   report('');
   ask('Αντικατάσταση όλων;', 'Αντίγραφο: ' + localStamp(backup.exportedAt) +
@@ -174,16 +148,21 @@ settings.oncancel = event => {
   if (controls.disabled) event.preventDefault();
 };
 settings.onclose = () => {
-  clearPasswords();
   backupFile.value = '';
   report('');
 };
 document.querySelector('#settingsButton').onclick = () => {
-  updateReminder();
   settings.showModal();
   settings.scrollTop = 0;
 };
-document.querySelector('#exportAll').onclick = () => perform(exportAll, 'Η εξαγωγή απέτυχε. Δοκίμασε ξανά.');
-document.querySelector('#restoreAll').onclick = () => perform(previewRestore, 'Η ανάγνωση απέτυχε. Δοκίμασε ξανά.');
-setInterval(updateReminder, 60000);
-updateReminder();
+document.querySelector('#exportAll').onclick = () => perform(requestBackup, 'Έλεγξε τις Λήψεις. Αν λείπει το αρχείο, δοκίμασε ξανά.');
+backupFile.onchange = () => perform(previewRestore, 'Η ανάγνωση απέτυχε. Δοκίμασε ξανά.');
+document.addEventListener('visibilitychange', autoBackup);
+let activeDay = athens.format(new Date());
+document.addEventListener('click', event => {
+  const day = athens.format(new Date());
+  if (day !== activeDay) {
+    activeDay = day;
+    if (!settings.open && !editor.open && !details.open && !confirmation.open && event.target.id !== 'exportAll') autoBackup();
+  }
+});

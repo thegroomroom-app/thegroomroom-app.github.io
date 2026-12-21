@@ -80,8 +80,6 @@ header > div { min-width: 0 }
 #settings .notice { margin-top: 10px }
 #settings #backupResult { color: var(--green); font-weight: 600 }
 #settings #backupResult.failure { color: #983b2d }
-#backupHint[hidden] { display: none }
-#backupHint { color: #945328 }
 :disabled { cursor: wait; opacity: .7 }
 dialog { max-height: 94dvh; overscroll-behavior: contain; overflow-wrap: anywhere }
 .bar { display: flex; align-items: center; justify-content: space-between; padding: 6px 0; position: sticky; top: 0; background: white; z-index: 1 }
