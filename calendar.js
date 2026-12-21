@@ -212,14 +212,6 @@ document.querySelector('#pickToday').onclick = () => chooseDate(today());
 document.querySelector('#prev').onclick = () => { selected = shift(selected, -7); render(); };
 document.querySelector('#next').onclick = () => { selected = shift(selected, 7); render(); };
 document.querySelector('#today').onclick = () => { selected = today(); render(); };
-document.querySelector('#home').onclick = () => { agenda.scrollTop = 0; };
-const dialog = document.querySelector('dialog');
-document.querySelectorAll('[data-feature]').forEach(button => {
-  button.onclick = () => {
-    document.querySelector('#feature').textContent = button.dataset.feature;
-    dialog.showModal();
-  };
-});
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) render();
 });

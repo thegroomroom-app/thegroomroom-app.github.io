@@ -6,10 +6,11 @@ async function loadAppointments() {
   const status = document.querySelector('#loadStatus');
   try {
     database = await openCalendar();
-    appointments = await transact(database, 'readonly', store => store.getAll());
+    applySnapshot(await snapshot());
     status.hidden = true;
     document.querySelector('#create').disabled = false;
     document.querySelector('#settingsButton').disabled = false;
+    document.querySelector('#customersButton').disabled = false;
   } catch {
     status.textContent = 'Αδυναμία φόρτωσης ραντεβού. Έλεγξε την πρόσβαση στον τοπικό χώρο και άνοιξε ξανά την εφαρμογή.';
   }
@@ -101,6 +102,8 @@ function updateContact(a, date) {
     : 'Για επικοινωνία χρειάζεται έγκυρο τηλέφωνο.';
 }
 
+const euroPrice = new Intl.NumberFormat('el-GR', {style: 'currency', currency: 'EUR'});
+
 function showDetails(a) {
   document.querySelector('#restoreConflict').textContent = '';
   current = a;
@@ -108,8 +111,7 @@ function showDetails(a) {
   list.replaceChildren();
   const date = a.date.split('-').reverse().join('/');
   updateContact(a, date);
-  const price = a.price === null ? '—' :
-    (a.price / 100).toLocaleString('el-GR', {style: 'currency', currency: 'EUR'});
+  const price = a.price === null ? '—' : euroPrice.format(a.price / 100);
   for (const [label, value] of [
     ['Ημερομηνία', date],
     ['Ώρα', interval(a) + ' · ' + durationLabel(a.duration)],
@@ -148,7 +150,7 @@ function otherBookings(records, date, id) {
   return records.filter(a => a.id !== id && a.date === date && a.status !== 'cancelled');
 }
 
-async function save(candidate, openSms = false) {
+async function save(candidate, openSms = false, link = null) {
   if (saving) return;
   if (candidate.status === 'scheduled' && !withinHours(candidate.start, candidate.duration)) {
     document.querySelector('#restoreConflict').textContent = 'Άλλαξε πρώτα την ώρα στο ωράριο 08:00–22:00.';
@@ -158,23 +160,18 @@ async function save(candidate, openSms = false) {
   const modal = editor.open ? editor : details;
   modal.inert = true;
   let conflict;
-  let records;
+  let data;
   try {
     candidate.id = current?.id ?? crypto.randomUUID();
     // Ο έλεγχος και η εγγραφή μοιράζονται την ίδια συναλλαγή, ακόμη και με δεύτερη καρτέλα.
-    records = await transact(database, 'readwrite', store => {
-      const read = store.getAll();
-      read.onsuccess = () => {
-        if (candidate.status !== 'cancelled') {
-          conflict = otherBookings(read.result, candidate.date, candidate.id)
-            .find(a => overlaps(a, candidate.start, candidate.duration));
-        }
-        if (!conflict) {
-          if (current) store.put(candidate);
-          else store.add(candidate);
-        }
-      };
-      return read;
+    data = await snapshot((rows, stores) => {
+      if (candidate.status !== 'cancelled') {
+        conflict = otherBookings(rows.appointments, candidate.date, candidate.id)
+          .find(a => overlaps(a, candidate.start, candidate.duration));
+      }
+      if (conflict) return;
+      if (link) saveLink(rows, stores, candidate, link);
+      writeRow(rows, stores, 'appointments', candidate, current);
     });
   } catch {
     document.querySelector('#saveError').showModal();
@@ -183,7 +180,7 @@ async function save(candidate, openSms = false) {
     modal.inert = false;
     saving = false;
   }
-  appointments = records;
+  applySnapshot(data);
   if (conflict) {
     render();
     if (editor.open) {
@@ -196,9 +193,6 @@ async function save(candidate, openSms = false) {
     }
     return;
   }
-  const index = appointments.findIndex(a => a.id === candidate.id);
-  if (index < 0) appointments.push(candidate);
-  else appointments[index] = candidate;
   editor.close();
   details.close();
   selected = new Date(candidate.date + 'T00:00:00Z');
@@ -313,7 +307,7 @@ fields.start.onchange = () => {
   if (Number.isInteger(readStart())) fields.start.value = clockTime(readStart());
 };
 
-function openEditor(a, freeStart, freeEnd) {
+function openEditor(a, freeStart, freeEnd, customer, pet) {
   current = a;
   details.close();
   booking.reset();
@@ -339,7 +333,8 @@ function openEditor(a, freeStart, freeEnd) {
   chooseDate(new Date(fields.date.value));
   saveSms.hidden = Boolean(a);
   saveSms.disabled = true;
-  initialValues = JSON.stringify(values());
+  initLink(a, customer, pet);
+  initialValues = bookingState();
   editor.showModal();
   editor.scrollTop = 0;
   editor.querySelector('.close').focus();
@@ -382,7 +377,7 @@ booking.onsubmit = event => {
   }
   a.price = a.price ? Math.round(Number(a.price.replace(',', '.')) * 100) : null;
   a.status = current?.status ?? 'scheduled';
-  save(a, openSms);
+  submitLinked(a, openSms);
 };
 
 details.oncancel = event => {
@@ -392,7 +387,7 @@ details.oncancel = event => {
 editor.oncancel = event => {
   event.preventDefault();
   if (saving) return;
-  if (JSON.stringify(values()) === initialValues) editor.close();
+  if (bookingState() === initialValues) editor.close();
   else ask('Απόρριψη αλλαγών;', 'Οι αλλαγές στη φόρμα θα χαθούν.', 'Απόρριψη', () => editor.close());
 };
 

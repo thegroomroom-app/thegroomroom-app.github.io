@@ -17,14 +17,32 @@ function validDate(value) {
   return Number.isFinite(+date) && dayKey(date) === value;
 }
 
-function validRecords(records) {
-  if (!Array.isArray(records)) return false;
+const uuid = value => typeof value === 'string' &&
+  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value);
+const text = (value, limit) => typeof value === 'string' && value.trim().length > 0 && value.length <= limit;
+
+function validSnapshot({appointments: records, customers, pets}, legacy = false) {
+  if (![records, customers, pets].every(Array.isArray)) return false;
+  const owners = new Set();
+  const links = new Map();
+  for (const c of customers) {
+    if (!c || Object.keys(c).length !== 4 || !uuid(c.id) || owners.has(c.id) ||
+        !text(c.name, 100) || typeof c.phone !== 'string' || c.phone.length > 30 ||
+        typeof c.notes !== 'string') return false;
+    owners.add(c.id);
+  }
+  for (const p of pets) {
+    if (!p || Object.keys(p).length !== 7 || !uuid(p.id) || links.has(p.id) ||
+        !owners.has(p.customerId) || !text(p.name, 80) ||
+        !['breed','grooming','behavior','needs'].every(k => typeof p[k] === 'string')) return false;
+    links.set(p.id, p.customerId);
+  }
   const ids = new Set();
-  const text = (value, limit) => typeof value === 'string' && value.trim().length > 0 && value.length <= limit;
   return records.every(a => {
-    if (!a || typeof a !== 'object' || Object.keys(a).length !== 11 ||
-        typeof a.id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(a.id) ||
-        ids.has(a.id)) return false;
+    if (!a || !uuid(a.id) || ids.has(a.id)) return false;
+    const linked = Object.hasOwn(a, 'customerId') || Object.hasOwn(a, 'petId');
+    if (Object.keys(a).length !== (linked ? 13 : 11)) return false;
+    if (linked && (legacy || !owners.has(a.customerId) || links.get(a.petId) !== a.customerId)) return false;
     ids.add(a.id);
     return validDate(a.date) && Number.isInteger(a.start) && a.start >= 0 &&
       Number.isInteger(a.duration) && a.duration > 0 && a.start + a.duration <= 1440 &&
@@ -39,10 +57,15 @@ function validRecords(records) {
 async function readBackup(file) {
   if (!file.size || file.size > maxBytes) throw new Error('size');
   const backup = JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(await file.arrayBuffer()));
-  if (backup?.format !== 'TheGroomRoom' || backup.schemaVersion !== schemaVersion || !Number.isSafeInteger(backup.exportedAt) ||
-      backup.exportedAt <= 0 || !Number.isFinite(+new Date(backup.exportedAt)) ||
-      !validRecords(backup.records)) throw new Error('schema');
-  return backup;
+  if (backup?.format !== 'TheGroomRoom' || ![1, schemaVersion].includes(backup.schemaVersion) ||
+      !Number.isSafeInteger(backup.exportedAt) || backup.exportedAt <= 0 ||
+      !Number.isFinite(+new Date(backup.exportedAt))) throw new Error('schema');
+  const legacy = backup.schemaVersion === 1;
+  if (legacy && ('customers' in backup || 'pets' in backup)) throw new Error('schema');
+  const data = {appointments: backup.records, customers: legacy ? [] : backup.customers,
+    pets: legacy ? [] : backup.pets};
+  if (!validSnapshot(data, legacy)) throw new Error('records');
+  return {data, exportedAt: backup.exportedAt, legacy};
 }
 
 function report(message, failed = false) {
@@ -71,16 +94,17 @@ async function exportAll(automatic) {
   const previous = automatic ? JSON.parse(localStorage.getItem(exportKey)) : null;
   if (previous?.day === day) return;
 
-  const records = await transact(database, 'readonly', store => store.getAll());
-  if (automatic && !records.length) return;
-  if (!validRecords(records)) throw new Error('records');
+  const data = await snapshot();
+  const {appointments: records, customers, pets} = data;
+  if (automatic && !records.length && !customers.length) return;
+  if (!validSnapshot(data)) throw new Error('records');
   // Η getAll επιστρέφει σταθερή σειρά κλειδιών. Η ώρα εξαγωγής δεν συμμετέχει.
-  const bytes = new TextEncoder().encode(JSON.stringify(records));
+  const bytes = new TextEncoder().encode(JSON.stringify(customers.length ? [records, customers, pets] : records));
   const digest = await crypto.subtle.digest('SHA-256', bytes);
   const fingerprint = btoa(String.fromCharCode(...new Uint8Array(digest)));
   if (previous?.fingerprint === fingerprint) return;
 
-  const payload = {format: 'TheGroomRoom', schemaVersion, exportedAt: now, records};
+  const payload = {format: 'TheGroomRoom', schemaVersion, exportedAt: now, records, customers, pets};
   const file = new Blob([JSON.stringify(payload)], {type: 'application/json'});
   if (file.size > maxBytes) throw new Error('size');
   const link = document.createElement('a');
@@ -90,27 +114,29 @@ async function exportAll(automatic) {
   setTimeout(() => URL.revokeObjectURL(link.href), 60000);
   // Ο browser δεν επιστρέφει αποτέλεσμα αποθήκευσης.
   localStorage.setItem(exportKey, JSON.stringify({day, fingerprint}));
-  if (!automatic) report('Ζητήθηκε λήψη για ' + records.length + ' ραντεβού. Έλεγξε τις Λήψεις.');
+  if (!automatic) report('Ζητήθηκε λήψη για ' + totals(data) + '. Έλεγξε τις Λήψεις.');
 }
 
-async function replaceAll(records) {
+function totals(data) {
+  return data.appointments.length + ' ραντεβού, ' + data.customers.length + ' πελάτες, ' + data.pets.length + ' κατοικίδια';
+}
+
+async function replaceAll(data) {
   // Η εκκαθάριση και όλες οι προσθήκες πρέπει να ολοκληρωθούν μαζί.
-  await transact(database, 'readwrite', store => {
-    try {
-      const clear = store.clear();
-      for (const record of records) store.add(record);
-      return clear;
-    } catch (error) {
-      store.transaction.abort();
-      throw error;
+  await snapshot((rows, stores) => {
+    for (const name of collections) {
+      stores[name].clear();
+      for (const record of data[name]) stores[name].add(record);
     }
   });
-  appointments = records;
+  profileId = null;
+  directoryQuery.value = '';
+  applySnapshot(data);
   current = null;
   render();
   autoBackup();
   backupFile.value = '';
-  report('Η επαναφορά ολοκληρώθηκε. Ραντεβού: ' + records.length + '.');
+  report('Η επαναφορά ολοκληρώθηκε. ' + totals(data) + '.');
 }
 
 async function previewRestore() {
@@ -123,12 +149,13 @@ async function previewRestore() {
   } catch {
     return report('Μη έγκυρο ή ασύμβατο αντίγραφο. Επίλεξε αρχείο JSON του The Groom Room. Δεν άλλαξε κανένα ραντεβού.', true);
   }
-  const count = await transact(database, 'readonly', store => store.count());
+  const before = await snapshot();
   report('');
   ask('Αντικατάσταση όλων;', 'Αντίγραφο: ' + localStamp(backup.exportedAt) +
-    '\nΤα υπάρχοντα ραντεβού (' + count + ') θα αντικατασταθούν από ' + backup.records.length +
-    ' ραντεβού. Δεν υπάρχει αναίρεση. Αν χρειάζεσαι αντίγραφο των τωρινών στοιχείων, επίλεξε Επιστροφή.',
-    'Αντικατάσταση όλων', () => perform(() => replaceAll(backup.records), 'Η επαναφορά απέτυχε. Τα προηγούμενα ραντεβού διατηρήθηκαν.'));
+    '\nΤώρα: ' + totals(before) + '\nΜετά: ' + totals(backup.data) +
+    (backup.legacy ? '\nΠαλαιό JSON χωρίς πελατολόγιο. Θα αφαιρεθούν όλες οι υπάρχουσες καρτέλες.' : '') +
+    '\nΔεν υπάρχει αναίρεση. Για να κρατήσεις πρώτα αντίγραφο, επίλεξε Επιστροφή.',
+    'Αντικατάσταση όλων', () => perform(() => replaceAll(backup.data), 'Η επαναφορά απέτυχε. Τα προηγούμενα δεδομένα διατηρήθηκαν.'));
 }
 
 async function perform(action, errorMessage) {

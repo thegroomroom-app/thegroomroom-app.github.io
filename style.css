@@ -190,3 +190,42 @@ dl { margin-top: 0 }
   .heading { font-size: .91rem }
   .heading span { font-size: .72rem; padding: 4px 7px }
 }
+
+main[hidden], #booking label[hidden], #directory[hidden], #petChoices:empty, #chosen:empty, #suggestions:empty { display: none }
+#directory { flex: 1; min-height: 0; overflow-y: auto; overflow-wrap: anywhere; padding: 0 2px 16px }
+.directoryBar, #chosen { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap }
+.directoryBar button, #chosen button, .transcription { color: var(--green); padding: 0 6px; font-size: .9rem }
+#newCustomer { background: var(--green); color: white; padding: 0 14px }
+#customerCount { display: inline-block; vertical-align: middle; padding: 2px 9px; border-radius: 16px; background: #e0efe7; color: var(--green); font-size: .85rem }
+#directoryQuery { margin: 10px 0 14px }
+.entries { display: grid; grid-template-columns: minmax(0,1fr); gap: 8px }
+.entry, .identity { border: 1px solid #dee8e1; background: white; border-radius: 16px; padding: 14px; text-align: left }
+.entry { display: grid; gap: 4px; overflow-wrap: anywhere; width: 100% }
+.entry span, #profileNotes { color: var(--muted); font-weight: 400; font-size: .9rem; white-space: pre-wrap }
+.entry small, #profileCall { color: var(--green); font-weight: 600 }
+#profileCall[href] { display: inline-flex; align-items: center; min-height: 44px }
+.identity { margin-bottom: 8px }
+.petRow { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 6px; align-items: center; padding-right: 10px; background: white; border: 1px solid #dee8e1; border-radius: 16px }
+.petRow .entry { padding: 9px 0 9px 12px; border: 0; gap: 2px }
+.bookPet { min-height: 44px; padding: 0 10px; font-size: .88rem; background: #e7f3ed; color: var(--green) }
+.historyBar { margin: 12px 0 8px; min-height: 44px }
+.historyBar h3 { font-size: 1rem }
+#historyPet { min-height: 44px; max-width: 46%; min-width: 0; padding: 0 8px; color: var(--green); background: white; border: 1px solid #9db8ac; border-radius: 12px; font: inherit }
+#historyList .card { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; padding: 10px; font-size: .9rem }
+#historyList .card span { font-size: .87rem; font-weight: 400; color: var(--muted) }
+#historyList .card small, #historyList .card b { text-align: right }
+#historyList .card b { color: var(--green) }
+#historyList .card strong { overflow-wrap: anywhere }
+#recordEditor { width: min(96%,480px); max-width: 96%; padding: 0 18px 16px }
+#recordForm fieldset { border: 0; margin: 0; padding: 0; min-width: 0 }
+#recordError:empty { display: none }
+#suggestions { max-height: max(104px,30dvh); grid-auto-rows: max-content; overflow-y: auto; margin: 4px 0; gap: 3px; overscroll-behavior: contain }
+#suggestions .entry { grid-template-columns: minmax(0,1fr); min-height: 48px; align-content: center; gap: 0; padding: 4px 9px; border-radius: 10px; background: #f0f6f2; font-size: .92rem }
+#suggestions .entry span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0; font-size: .8rem }
+#chosen { margin-top: 8px; background: #e7f3ed; border-radius: 12px; padding: 0 10px 6px }
+#chosen p { margin: 0 }
+#petChoices { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px }
+#petChoices button { padding: 0 12px; color: var(--green); background: #e7f3ed; overflow-wrap: anywhere }
+#petChoices [aria-pressed=true] { color: white; background: var(--green) }
+#booking input[readonly] { background: #f5f8f5; color: var(--muted) }
+.transcription { text-align: left; overflow-wrap: anywhere }
