@@ -17,6 +17,7 @@ header { gap: 12px; padding: 12px 0 }
 .logo { width: 48px; color: #fff7df; background: var(--green); border-radius: 16px }
 header small,.heading span,#today { color: var(--green); background: #e0efe7; padding: 5px 10px; font-size: .78rem; font-weight: 650; border-radius: 20px; white-space: nowrap }
 header small { margin-left: auto }
+#offline { text-align: center; font-size: .82rem; margin-bottom: 4px }
 .week,.summary,dialog { background: white; border-radius: 22px; border: 1px solid #dee8e1; box-shadow: 0 4px 14px #143d3206 }
 .week { padding: 10px 8px 14px }
 .toolbar { padding: 0 4px 10px; gap: 2px }

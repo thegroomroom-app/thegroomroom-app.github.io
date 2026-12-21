@@ -7,11 +7,12 @@
   <meta name="theme-color" content="#116452">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/paw-192.png">
-  <link rel="stylesheet" href="./style.css">
-  <script defer src="./storage.js"></script>
-  <script defer src="./appointments.js"></script>
-  <script defer src="./calendar.js"></script>
-  <script defer src="./backup.js"></script>
+  <link rel="stylesheet" href="./style.css" integrity="sha256-DhTljMtZYe/OR5QrVC2o03KRR7oLycfb7rpH1dS9Wug= sha256-WFQbhf4cLLaZHELJbPeiE/huRjD20Bm42XSioebAkHU=">
+  <script defer src="./storage.js" integrity="sha256-vqsMy2r4G2kFDxFl7gNoStye+7e1ypgBLmbgxFe8AV4= sha256-fOJd//4tHD4nCXPX/8DGnLJRgvUsMxrtEQduR+Jng00="></script>
+  <script defer src="./appointments.js" integrity="sha256-3DxffrNwaFAzaFx0Io0f+Ybaq15aB7UwsNbHvqScLF0= sha256-t0UZfWCLNmHzLFfAZ66Ub73uSPTEe9W/SsrCW7oYOkU="></script>
+  <script defer src="./calendar.js" integrity="sha256-jgG23zK7OnwmyEzfQh2HGaO16wr4UNYaiKrSoq1M6nU= sha256-1tLJQRz/C42CKhlOYBJrVSXgTufijiuO/HRixdeh12M="></script>
+  <script defer src="./backup.js" integrity="sha256-5W0Vb23gIS+bBbNDUmCrkCr5tEv0xkJbQdOBxeSs128= sha256-xBgX9X0sbBw1RqVzzJuwqSZDhKNFkFqvbQPbrmMBYeg="></script>
+  <script defer src="./offline.js" integrity="sha256-wppt9nWqPWO1vCkjeMp5ygJ2aPS40oehE52DEvYHE2o= sha256-fG6zKA++hBz1b90eaIbl6zI3hWUzfLFSB2+wX+5aauo="></script>
 </head>
 <body>
   <header>
@@ -25,9 +26,10 @@
       </g>
     </svg>
     <div><h1 lang="en">The Groom Room</h1><p>Ημερολόγιο ραντεβού</p></div>
-    <small>v0.7.0</small>
+    <small>v0.8.0</small>
   </header>
   <main>
+    <p id="offline" role="status" hidden>Χωρίς σύνδεση</p>
     <section class="week" aria-label="Εβδομάδα">
       <div class="toolbar">
         <button id="prev" aria-label="Προηγούμενη εβδομάδα"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></button>
