@@ -30,6 +30,7 @@ function render() {
   const now = today();
   document.querySelector('#range').textContent = rangeLabel(start, shift(start, 6));
   document.querySelector('#date').textContent = fullDate.format(selected);
+  renderAgenda(dayKey(selected));
   days.replaceChildren();
   labels.forEach((label, index) => {
     const date = shift(start, index);
@@ -37,7 +38,9 @@ function render() {
     const number = document.createElement('strong');
     number.textContent = date.getUTCDate();
     button.append(label, number);
-    button.setAttribute('aria-label', fullDate.format(date) + ' ' + date.getUTCFullYear());
+    const count = activeCount(dayKey(date));
+    button.classList.toggle('booked', count > 0);
+    button.setAttribute('aria-label', fullDate.format(date) + ' ' + date.getUTCFullYear() + ', ' + count + ' ραντεβού');
     button.setAttribute('aria-pressed', String(+date === +selected));
     if (+date === +now) button.setAttribute('aria-current', 'date');
     button.onclick = () => {

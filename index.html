@@ -8,6 +8,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/paw-192.png">
   <link rel="stylesheet" href="./style.css">
+  <script defer src="./appointments.js"></script>
   <script defer src="./calendar.js"></script>
 </head>
 <body>
@@ -22,7 +23,7 @@
       </g>
     </svg>
     <div><h1 lang="en">The Groom Room</h1><p>Ημερολόγιο ραντεβού</p></div>
-    <small>v0.1.1</small>
+    <small>v0.2</small>
   </header>
   <main>
     <section class="week" aria-label="Εβδομάδα">
@@ -35,6 +36,7 @@
       <div id="days"></div>
     </section>
     <div class="heading"><h2 id="date" aria-live="polite"></h2><span>0 ραντεβού</span></div>
+    <div id="agenda"></div>
     <section class="empty">
       <svg class="dog" viewBox="0 0 210 135" aria-hidden="true">
         <ellipse cx="105" cy="123" rx="76" ry="6" fill="#e1ede6"/>
@@ -57,8 +59,8 @@
       <h3>Δεν υπάρχουν ραντεβού</h3>
       <p>Η επιλεγμένη ημέρα είναι ελεύθερη.</p>
     </section>
-    <button class="primary" data-feature="Νέο ραντεβού"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg>Νέο ραντεβού</button>
-    <p class="note">Η καταχώριση ραντεβού είναι υπό ανάπτυξη.</p>
+    <button class="primary" id="create"><svg viewBox="0 0 24 24"><path d="M5 12h14M12 5v14"/></svg>Νέο ραντεβού</button>
+    <p class="note">Μόνο δοκιμαστικά στοιχεία. Τα ραντεβού χάνονται με την επαναφόρτωση.</p>
   </main>
   <nav aria-label="Κύρια πλοήγηση">
     <button aria-current="page" id="home"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18m-13 5h2"/></svg>Ημερολόγιο</button>
@@ -69,6 +71,40 @@
     <h2 id="feature"></h2>
     <p>Η λειτουργία βρίσκεται υπό ανάπτυξη.</p>
     <form method="dialog"><button class="primary">Κλείσιμο</button></form>
+  </dialog>
+  <dialog id="editor" aria-labelledby="editTitle">
+    <form id="booking" autocomplete="off" method="dialog" novalidate>
+      <div class="bar"><h2 id="editTitle"></h2><button type="button" class="close" aria-label="Κλείσιμο">×</button></div>
+      <p class="notice">Χρησιμοποίησε μόνο φανταστικά στοιχεία. Οι εγγραφές χάνονται με την επαναφόρτωση.</p>
+      <label>Ημερομηνία<input name="date" type="date" required min="0001-01-01" max="9999-12-31"></label>
+      <div class="pair">
+        <label>Έναρξη<input name="start" type="time" required></label>
+        <label>Λεπτά<input name="duration" type="number" inputmode="numeric" min="1" max="1440" required value="60"></label>
+      </div>
+      <output id="finish"></output>
+      <label>Όνομα πελάτη<input name="customer" required maxlength="100"></label>
+      <label>Τηλέφωνο<input name="phone" type="tel" required maxlength="30"></label>
+      <label>Όνομα κατοικιδίου<input name="pet" required maxlength="80"></label>
+      <label>Υπηρεσία<input name="service" required maxlength="120"></label>
+      <label>Τιμή σε € (προαιρετικά)<input name="price" inputmode="decimal" maxlength="12"></label>
+      <label>Σημειώσεις (προαιρετικά)<textarea name="notes" rows="3" maxlength="1500"></textarea></label>
+      <p id="error" role="alert"></p>
+      <button class="primary">Αποθήκευση</button>
+      <button type="button" class="close secondary">Επιστροφή</button>
+    </form>
+  </dialog>
+  <dialog id="details" aria-labelledby="detailTitle">
+    <div class="bar"><h2 id="detailTitle">Ραντεβού</h2><button class="close" aria-label="Κλείσιμο">×</button></div>
+    <dl></dl>
+    <button class="primary" id="edit">Επεξεργασία</button>
+    <button class="secondary" id="complete">Ολοκλήρωση</button>
+    <button class="secondary danger" id="cancel">Ακύρωση ραντεβού</button>
+    <button class="secondary" id="restore">Επαναφορά σε προγραμματισμένο</button>
+  </dialog>
+  <dialog id="confirmAction" aria-labelledby="question">
+    <h2 id="question"></h2><p></p>
+    <button class="primary"></button>
+    <button class="secondary close">Επιστροφή</button>
   </dialog>
 </body>
 </html>
