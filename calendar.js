@@ -67,3 +67,4 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden) render();
 });
 render();
+loadAppointments();

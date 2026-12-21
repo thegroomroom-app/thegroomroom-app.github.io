@@ -1,4 +1,19 @@
-const appointments = [];
+let appointments = [];
+let database;
+let saving = false;
+
+async function loadAppointments() {
+  const status = document.querySelector('#loadStatus');
+  try {
+    database = await openCalendar();
+    appointments = await transact(database, 'readonly', store => store.getAll());
+    status.hidden = true;
+    document.querySelector('#create').disabled = false;
+  } catch {
+    status.textContent = 'Αδυναμία φόρτωσης ραντεβού. Έλεγξε την πρόσβαση στον τοπικό χώρο και άνοιξε ξανά την εφαρμογή.';
+  }
+  render();
+}
 const statusLabels = {
   scheduled: 'Προγραμματισμένο',
   completed: 'Ολοκληρωμένο',
@@ -36,6 +51,12 @@ function appendText(parent, tag, value) {
 }
 
 function renderAgenda(date) {
+  const ready = document.querySelector('#loadStatus').hidden;
+  document.querySelector('.heading span').hidden = !ready;
+  if (!ready) {
+    document.querySelector('.empty').hidden = true;
+    return;
+  }
   const list = document.querySelector('#agenda');
   const records = appointments.filter(a => a.date === date).sort((a, b) => a.start - b.start);
   const count = activeCount(date);
@@ -93,7 +114,22 @@ function ask(title, message, action, proceed) {
 }
 
 function save(candidate) {
-  function commitChange() {
+  async function commitChange() {
+    if (saving) return;
+    saving = true;
+    const modal = editor.open ? editor : details;
+    modal.inert = true;
+    try {
+      candidate.id = current?.id ?? crypto.randomUUID();
+      await transact(database, 'readwrite', store =>
+        current ? store.put(candidate) : store.add(candidate));
+    } catch {
+      document.querySelector('#saveError').showModal();
+      return;
+    } finally {
+      modal.inert = false;
+      saving = false;
+    }
     if (current) Object.assign(current, candidate);
     else appointments.push(candidate);
     editor.close();
@@ -180,8 +216,13 @@ booking.onsubmit = event => {
   save(a);
 };
 
+details.oncancel = event => {
+  if (saving) event.preventDefault();
+};
+
 editor.oncancel = event => {
   event.preventDefault();
+  if (saving) return;
   if (JSON.stringify(values()) === initialValues) editor.close();
   else ask('Απόρριψη αλλαγών;', 'Οι αλλαγές στη φόρμα θα χαθούν.', 'Απόρριψη', () => editor.close());
 };
