@@ -46,6 +46,15 @@ function interval(a) {
   return clockTime(a.start) + ' – ' + clockTime(a.start + a.duration);
 }
 
+function durationLabel(minutes) {
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  const parts = [];
+  if (hours) parts.push(hours === 1 ? '1 ώρα' : hours + ' ώρες');
+  if (rest) parts.push(rest === 1 ? '1 λεπτό' : rest + ' λεπτά');
+  return parts.join(' ');
+}
+
 function appendText(parent, tag, value) {
   const node = document.createElement(tag);
   node.textContent = value;
@@ -80,6 +89,7 @@ function renderAgenda(date) {
 }
 
 function showDetails(a) {
+  document.querySelector('#restoreConflict').textContent = '';
   current = a;
   const list = details.querySelector('dl');
   list.replaceChildren();
@@ -87,7 +97,7 @@ function showDetails(a) {
     (a.price / 100).toLocaleString('el-GR', {style: 'currency', currency: 'EUR'});
   for (const [label, value] of [
     ['Ημερομηνία', a.date.split('-').reverse().join('/')],
-    ['Ώρα', interval(a) + ' · ' + a.duration + ' λεπτά'],
+    ['Ώρα', interval(a) + ' · ' + durationLabel(a.duration)],
     ['Κατάσταση', statusLabels[a.status]], ['Κατοικίδιο', a.pet],
     ['Πελάτης', a.customer], ['Τηλέφωνο', a.phone], ['Υπηρεσία', a.service],
     ['Τιμή', price], ['Σημειώσεις', a.notes || '—']
@@ -115,51 +125,142 @@ function ask(title, message, action, proceed) {
   confirmation.querySelector('.close').focus();
 }
 
-function save(candidate) {
-  async function commitChange() {
-    if (saving) return;
-    saving = true;
-    const modal = editor.open ? editor : details;
-    modal.inert = true;
-    try {
-      candidate.id = current?.id ?? crypto.randomUUID();
-      await transact(database, 'readwrite', store =>
-        current ? store.put(candidate) : store.add(candidate));
-    } catch {
-      document.querySelector('#saveError').showModal();
-      return;
-    } finally {
-      modal.inert = false;
-      saving = false;
-    }
-    if (current) Object.assign(current, candidate);
-    else appointments.push(candidate);
-    editor.close();
-    details.close();
-    selected = new Date(candidate.date + 'T00:00:00Z');
-    render();
-    autoBackup();
-  }
+function overlaps(a, start, duration) {
+  return start < a.start + a.duration && a.start < start + duration;
+}
 
-  const conflicts = appointments.filter(a => a !== current && a.date === candidate.date &&
-    a.status !== 'cancelled' && candidate.status !== 'cancelled' &&
-    candidate.start < a.start + a.duration && a.start < candidate.start + candidate.duration);
-  if (conflicts.length) {
-    ask('Επικάλυψη ωρών', conflicts.map(a => interval(a) + ' · ' + a.pet).join('\n'),
-      'Αποθήκευση παρ’ όλα αυτά', commitChange);
-  } else commitChange();
+function otherBookings(records, date, id) {
+  return records.filter(a => a.id !== id && a.date === date && a.status !== 'cancelled');
+}
+
+async function save(candidate) {
+  if (saving) return;
+  if (candidate.status === 'scheduled' && !withinHours(candidate.start, candidate.duration)) {
+    document.querySelector('#restoreConflict').textContent = 'Άλλαξε πρώτα την ώρα στο ωράριο 08:00–22:00.';
+    return;
+  }
+  saving = true;
+  const modal = editor.open ? editor : details;
+  modal.inert = true;
+  let conflict;
+  let records;
+  try {
+    candidate.id = current?.id ?? crypto.randomUUID();
+    // Ο έλεγχος και η εγγραφή μοιράζονται την ίδια συναλλαγή, ακόμη και με δεύτερη καρτέλα.
+    records = await transact(database, 'readwrite', store => {
+      const read = store.getAll();
+      read.onsuccess = () => {
+        if (candidate.status !== 'cancelled') {
+          conflict = otherBookings(read.result, candidate.date, candidate.id)
+            .find(a => overlaps(a, candidate.start, candidate.duration));
+        }
+        if (!conflict) {
+          if (current) store.put(candidate);
+          else store.add(candidate);
+        }
+      };
+      return read;
+    });
+  } catch {
+    document.querySelector('#saveError').showModal();
+    return;
+  } finally {
+    modal.inert = false;
+    saving = false;
+  }
+  appointments = records;
+  if (conflict) {
+    render();
+    if (editor.open) {
+      updateSchedule();
+      finish.scrollIntoView({block: 'center'});
+    } else {
+      const notice = document.querySelector('#restoreConflict');
+      notice.textContent = 'Η ώρα συμπίπτει με το ραντεβού ' + interval(conflict) + ' · ' + conflict.pet + '. Άλλαξε πρώτα την ώρα.';
+      notice.scrollIntoView({block: 'nearest'});
+    }
+    return;
+  }
+  const index = appointments.findIndex(a => a.id === candidate.id);
+  if (index < 0) appointments.push(candidate);
+  else appointments[index] = candidate;
+  editor.close();
+  details.close();
+  selected = new Date(candidate.date + 'T00:00:00Z');
+  render();
+  autoBackup();
 }
 
 function values() {
   return Object.fromEntries([...new FormData(booking)].map(([key, value]) => [key, value.trim()]));
 }
 
-function updateFinish() {
-  const start = fields.start.valueAsNumber / 60000;
-  const duration = fields.duration.valueAsNumber;
-  const valid = Number.isInteger(start) && Number.isInteger(duration) && duration > 0 && start + duration <= 1440;
-  document.querySelector('#finish').textContent = valid ? 'Λήξη ' + clockTime(start + duration) : '';
+const opening = 8 * 60;
+const closing = 22 * 60;
+const slots = document.querySelector('#slots');
+const finish = document.querySelector('#finish');
+const durations = document.querySelectorAll('#durations button');
+
+function withinHours(start, duration) {
+  return Number.isInteger(start) && start >= opening && Number.isInteger(duration) &&
+    duration > 0 && start + duration <= closing;
 }
+
+function readStart() {
+  const match = fields.start.value.match(/^(\d{2}):?([0-5]\d)$/);
+  return match ? Number(match[1]) * 60 + Number(match[2]) : NaN;
+}
+
+function updateSchedule() {
+  const start = readStart();
+  const duration = fields.duration.valueAsNumber;
+  const valid = Number.isInteger(duration) && duration > 0 && duration <= closing - opening;
+  const busy = otherBookings(appointments, fields.date.value, current?.id).sort((a,b) => a.start - b.start);
+  const existing = document.querySelector('#existing');
+  existing.replaceChildren();
+  appendText(existing, 'strong', busy.length ? 'Υπάρχοντα ραντεβού' : 'Δεν υπάρχουν άλλα ραντεβού');
+  for (const a of busy) appendText(existing, 'div', interval(a) + ' · ' + a.pet + ' · ' + a.service);
+
+  const conflict = busy.find(a => overlaps(a, start, duration));
+  const rejected = valid && Number.isInteger(start) && (!withinHours(start, duration) || conflict);
+  if (rejected) fields.start.value = '';
+  finish.classList.toggle('danger', !valid || Boolean(rejected));
+  if (!valid) finish.textContent = 'Δώσε διάρκεια από 1 λεπτό έως 14 ώρες.';
+  else if (rejected) finish.textContent = conflict
+    ? 'Σύγκρουση με ' + interval(conflict) + ' · ' + conflict.pet + '. Διάλεξε άλλη ώρα.'
+    : 'Διάλεξε ώρα ώστε το ραντεβού να είναι εντός 08:00–22:00.';
+  else if (!Number.isInteger(start)) finish.textContent = 'Επίλεξε ώρα · 08:00–22:00';
+  else finish.textContent = interval({start, duration}) + '  ·  ' + durationLabel(duration);
+
+  durations.forEach(button => button.setAttribute('aria-pressed', String(Number(button.value) === duration)));
+  for (const button of slots.children) {
+    const t = Number(button.value);
+    button.disabled = !withinHours(t, duration) || busy.some(a => overlaps(a, t, duration));
+    button.setAttribute('aria-pressed', String(t === start && !button.disabled));
+  }
+}
+
+function setScheduleField(field, value) {
+  field.value = value;
+  field.dispatchEvent(new Event('input', {bubbles: true}));
+}
+
+for (const button of durations) {
+  button.onclick = () => setScheduleField(fields.duration, button.value);
+}
+for (let t = opening; t < closing; t += 30) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.value = t;
+  button.textContent = clockTime(t);
+  button.onclick = () => setScheduleField(fields.start, clockTime(t));
+  slots.append(button);
+}
+
+fields.start.onfocus = () => fields.start.select();
+fields.start.onchange = () => {
+  if (Number.isInteger(readStart())) fields.start.value = clockTime(readStart());
+};
 
 function openEditor(a) {
   current = a;
@@ -176,8 +277,13 @@ function openEditor(a) {
     fields.start.value = clockTime(a.start);
     fields.price.value = a.price === null ? '' : (a.price / 100).toFixed(2).replace('.', ',');
   }
+  const preferred = 9 * 60;
+  if (!a && !otherBookings(appointments, fields.date.value).some(item =>
+    overlaps(item, preferred, fields.duration.valueAsNumber))) {
+    fields.start.value = clockTime(preferred);
+  }
+  chooseDate(new Date(fields.date.value));
   initialValues = JSON.stringify(values());
-  updateFinish();
   editor.showModal();
   editor.scrollTop = 0;
   editor.querySelector('.close').focus();
@@ -191,10 +297,13 @@ function invalid(field, message) {
   field.scrollIntoView({block: 'center'});
 }
 
-booking.oninput = () => {
+booking.oninput = event => {
   booking.querySelectorAll('[aria-invalid]').forEach(node => node.removeAttribute('aria-invalid'));
   errorText.textContent = '';
-  updateFinish();
+  if (event.target === fields.start && /^\d{4}$/.test(fields.start.value)) {
+    fields.start.value = fields.start.value.slice(0, 2) + ':' + fields.start.value.slice(2);
+  }
+  if (event.target === fields.start || event.target === fields.duration) updateSchedule();
 };
 
 booking.onsubmit = event => {
@@ -205,9 +314,9 @@ booking.onsubmit = event => {
       return invalid(field, 'Συμπλήρωσε σωστά το πεδίο «' + field.labels[0].firstChild.textContent + '».');
     }
   }
-  a.start = fields.start.valueAsNumber / 60000;
+  a.start = readStart();
   a.duration = Number(a.duration);
-  if (a.start + a.duration > 1440) return invalid(fields.duration, 'Η λήξη πρέπει να είναι έως τα μεσάνυχτα.');
+  if (!withinHours(a.start, a.duration)) return invalid(fields.start, 'Δώσε έγκυρη ώρα σε μορφή ΩΩ:ΛΛ με λήξη έως τις 22:00.');
   if (!/^\+?\d{7,15}$/.test(a.phone.replace(/[\s()-]/g, ''))) {
     return invalid(fields.phone, 'Δώσε 7 έως 15 ψηφία με προαιρετικό + στην αρχή.');
   }

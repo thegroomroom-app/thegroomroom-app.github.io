@@ -38,11 +38,7 @@ function render() {
     const number = document.createElement('strong');
     number.textContent = date.getUTCDate();
     button.append(label, number);
-    const count = activeCount(dayKey(date));
-    button.classList.toggle('booked', count > 0);
-    button.setAttribute('aria-label', fullDate.format(date) + ' ' + date.getUTCFullYear() + ', ' + count + ' ραντεβού');
-    button.setAttribute('aria-pressed', String(+date === +selected));
-    if (+date === +now) button.setAttribute('aria-current', 'date');
+    markDate(button, date, selected, now);
     button.onclick = () => {
       selected = date;
       render();
@@ -51,6 +47,60 @@ function render() {
     days.append(button);
   });
 }
+
+function markDate(button, date, choice, now) {
+  const count = activeCount(dayKey(date));
+  button.classList.toggle('booked', count > 0);
+  button.setAttribute('aria-label', fullDate.format(date) + ' ' + date.getUTCFullYear() + ', ' + count + ' ραντεβού');
+  button.setAttribute('aria-pressed', String(+date === +choice));
+  if (+date === +now) button.setAttribute('aria-current', 'date');
+}
+
+const picker = document.querySelector('#picker');
+const dateChoice = document.querySelector('#dateChoice');
+const monthGrid = document.querySelector('#monthGrid');
+const monthName = new Intl.DateTimeFormat('el-GR', {month: 'long', year: 'numeric', timeZone: 'UTC'});
+let monthStart;
+
+function showMonth(offset) {
+  monthStart.setUTCMonth(monthStart.getUTCMonth() + offset, 1);
+  document.querySelector('#monthTitle').textContent = monthName.format(monthStart);
+  document.querySelector('#backMonth').disabled = monthStart.getUTCFullYear() === 1 && monthStart.getUTCMonth() === 0;
+  document.querySelector('#forwardMonth').disabled = monthStart.getUTCFullYear() === 9999 && monthStart.getUTCMonth() === 11;
+  monthGrid.replaceChildren();
+  labels.forEach(label => appendText(monthGrid, 'span', label));
+  const now = today();
+  const choice = new Date(fields.date.value);
+  for (let date = monthStart; date.getUTCMonth() === monthStart.getUTCMonth(); date = shift(date, 1)) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = date.getUTCDate();
+    if (date === monthStart) button.style.gridColumnStart = (date.getUTCDay() + 6) % 7 + 1;
+    markDate(button, date, choice, now);
+    button.onclick = () => chooseDate(date);
+    monthGrid.append(button);
+  }
+}
+
+function chooseDate(date) {
+  fields.date.value = dayKey(date);
+  dateChoice.textContent = fullDate.format(date) + ' ' + date.getUTCFullYear();
+  picker.hidden = true;
+  dateChoice.setAttribute('aria-expanded', 'false');
+  updateSchedule();
+}
+
+dateChoice.onclick = () => {
+  picker.hidden = !picker.hidden;
+  dateChoice.setAttribute('aria-expanded', String(!picker.hidden));
+  if (!picker.hidden) {
+    monthStart = new Date(fields.date.value);
+    showMonth(0);
+  }
+};
+document.querySelector('#backMonth').onclick = () => showMonth(-1);
+document.querySelector('#forwardMonth').onclick = () => showMonth(1);
+document.querySelector('#pickToday').onclick = () => chooseDate(today());
 
 document.querySelector('#prev').onclick = () => { selected = shift(selected, -7); render(); };
 document.querySelector('#next').onclick = () => { selected = shift(selected, 7); render(); };
@@ -67,4 +117,4 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden) render();
 });
 render();
-loadAppointments();
+document.addEventListener('DOMContentLoaded', loadAppointments);

@@ -25,7 +25,7 @@ header small { margin-left: auto }
 #days { display: grid; grid-template-columns: repeat(7,1fr); gap: 2px }
 #days button { position: relative; font-size: .76rem; color: var(--muted); padding: 9px 0 13px }
 #days strong { display: block; font-size: 1.1rem; margin-top: 3px }
-#days [aria-current]::after { content: ""; position: absolute; width: 6px; height: 6px; background: currentColor; bottom: 5px; left: calc(50% - 3px); border-radius: 50% }
+#days .booked::after,#monthGrid .booked::after { content: ""; position: absolute; width: 6px; height: 6px; background: currentColor; bottom: 5px; left: calc(50% - 3px); border-radius: 50% }
 #days [aria-pressed=true],.primary { background: var(--green); color: white }
 .heading { justify-content: space-between; gap: 6px; margin: 26px 0 12px }
 .heading h2 { font-size: clamp(1rem,4.2vw,1.2rem) }
@@ -64,9 +64,8 @@ dialog::backdrop { background: #112d2666 }
 
 body:has(dialog[open]) { overflow: hidden }
 header > div { min-width: 0 }
-#days .booked::before { content: ""; position: absolute; bottom: 6px; left: 50%; transform: translateX(-50%); width: 14px; height: 3px; border-radius: 3px; background: currentColor }
-#days .booked[aria-current]::after { display: none }
-#days [aria-current] strong { text-decoration: underline; text-underline-offset: 3px }
+#days [aria-current],#monthGrid [aria-current] { box-shadow: inset 0 0 0 2px var(--green) }
+#days [aria-current][aria-pressed=true],#monthGrid [aria-current][aria-pressed=true] { box-shadow: inset 0 0 0 2px var(--green), inset 0 0 0 4px white }
 #agenda { display: grid; gap: 10px; grid-template-columns: minmax(0,1fr) }
 .card { --accent: #286595; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px; background: white; text-align: left; padding: 14px; border: 1px solid #dee8e1; border-left: 5px solid var(--accent) }
 .card small { color: var(--accent); font-size: .79rem }
@@ -99,3 +98,41 @@ dd,#confirmAction p { white-space: pre-wrap }
 dd { margin: 0 0 10px; font-weight: 600 }
 dl { margin-top: 0 }
 .primary { padding-inline: 8px }
+
+#dateChoice { width: 100%; background: #e7f3ed; color: var(--green); display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; text-align: left; min-height: 52px }
+#dateChoice::after { content: ""; width: 9px; height: 9px; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); margin: 0 4px 5px 10px }
+#dateChoice[aria-expanded=true]::after { transform: rotate(225deg); margin-bottom: -5px }
+#picker { text-align: center; border-bottom: 1px solid #dee8e1 }
+#picker .toolbar { padding: 5px 0 }
+#picker .toolbar button { font-size: 1.65rem; min-width: 48px }
+#monthGrid { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 2px }
+#monthGrid span { color: var(--muted); font-size: .79rem; padding-bottom: 6px }
+#monthGrid button { position: relative; padding-bottom: 5px }
+#pickToday { color: var(--green); padding: 0 20px }
+#existing { max-height: 122px; overflow-y: auto; margin: 12px 0; font-size: .88rem; color: var(--muted) }
+#existing div { border-left: 3px solid #286595; padding: 3px 8px; margin-top: 5px; background: #f3f7fa }
+#editor .pair label { margin: 0 }
+#finish { display: block; text-align: center; padding: 9px 5px; font-weight: 700; font-size: 1.05rem; border-radius: 12px; margin-bottom: 10px; font-variant-numeric: tabular-nums }
+#finish:not(.danger) { background: #f0f6f2 }
+#finish.danger { font-size: .89rem }
+#durations,#slots { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 5px }
+#durations { margin: 8px 0 }
+#durations button { font-size: .88rem; color: var(--green); border: 1px solid #c8dcd3 }
+#durations [aria-pressed=true] { background: var(--green); color: white; border-color: var(--green) }
+#slots button,#durations button { min-height: 44px }
+#slots button { background: #e7f3ed; color: var(--green); font-size: 1rem; font-variant-numeric: tabular-nums }
+#slots button:disabled { opacity: 1; background: #f1f1ef; text-decoration: line-through; color: #696d69; cursor: default }
+#slots [aria-pressed=true],#monthGrid [aria-pressed=true] { background: var(--green); color: white }
+.key { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: .75rem; color: var(--muted); margin-top: 10px }
+.key span::before { content: ""; display: inline-block; width: 10px; height: 10px; background: #c7e6d6; border-radius: 3px; margin-right: 4px }
+.key span:nth-child(2)::before { background: #b7bcb8 }
+.key span:last-child::before { background: var(--green) }
+.sectionTitle { border-top: 1px solid #dee8e1; margin-top: 18px; padding-top: 16px; font-size: 1rem }
+@media (max-width: 480px) {
+  #editor { width: 100%; max-width: 100%; height: 100dvh; max-height: 100dvh; border: none; border-radius: 0; padding: env(safe-area-inset-top) 14px max(16px,env(safe-area-inset-bottom)) }
+  #monthGrid { margin-inline: -8px }
+}
+@media (max-width: 350px) {
+  #durations button { font-size: .81rem }
+  #slots button { font-size: .92rem }
+}

@@ -10,8 +10,8 @@
   <link rel="stylesheet" href="./style.css">
   <script defer src="./storage.js"></script>
   <script defer src="./appointments.js"></script>
-  <script defer src="./backup.js"></script>
   <script defer src="./calendar.js"></script>
+  <script defer src="./backup.js"></script>
 </head>
 <body>
   <header>
@@ -25,7 +25,7 @@
       </g>
     </svg>
     <div><h1 lang="en">The Groom Room</h1><p>Ημερολόγιο ραντεβού</p></div>
-    <small>v0.4.1</small>
+    <small>v0.5.0</small>
   </header>
   <main>
     <section class="week" aria-label="Εβδομάδα">
@@ -77,13 +77,32 @@
   <dialog id="editor" aria-labelledby="editTitle">
     <form id="booking" autocomplete="off" method="dialog" novalidate>
       <div class="bar"><h2 id="editTitle"></h2><button type="button" class="close" aria-label="Κλείσιμο">×</button></div>
-      <p class="notice">Χρησιμοποίησε μόνο φανταστικά στοιχεία. Οι εγγραφές παραμένουν σε αυτή τη συσκευή.</p>
-      <label>Ημερομηνία<input name="date" type="date" required min="0001-01-01" max="9999-12-31"></label>
+      <input name="date" type="hidden">
+      <button type="button" id="dateChoice" aria-controls="picker" aria-expanded="false"></button>
+      <section id="picker" hidden aria-label="Ημερολόγιο μήνα">
+        <div class="toolbar">
+          <button type="button" id="backMonth" aria-label="Προηγούμενος μήνας">‹</button>
+          <h2 id="monthTitle" aria-live="polite"></h2>
+          <button type="button" id="forwardMonth" aria-label="Επόμενος μήνας">›</button>
+        </div>
+        <div id="monthGrid"></div>
+        <button type="button" id="pickToday">Σήμερα</button>
+      </section>
+      <div id="existing"></div>
       <div class="pair">
-        <label>Έναρξη<input name="start" type="time" required></label>
-        <label>Λεπτά<input name="duration" type="number" inputmode="numeric" min="1" max="1440" required value="60"></label>
+        <label>Έναρξη<input name="start" inputmode="numeric" placeholder="ΩΩ:ΛΛ" maxlength="5" required></label>
+        <label>Διάρκεια (λεπτά)<input name="duration" type="number" inputmode="numeric" min="1" max="840" required value="120"></label>
       </div>
-      <output id="finish"></output>
+      <div id="durations" aria-label="Γρήγορη επιλογή διάρκειας">
+        <button type="button" value="60">1 ώρα</button>
+        <button type="button" value="90">1 ώρα 30′</button>
+        <button type="button" value="120">2 ώρες</button>
+        <button type="button" value="180">3 ώρες</button>
+      </div>
+      <output id="finish" aria-live="polite"></output>
+      <div id="slots" aria-label="Επιλογή ώρας έναρξης"></div>
+      <div class="key"><span>Διαθέσιμη</span><span>Μη διαθέσιμη</span><span>Επιλογή</span></div>
+      <h3 class="sectionTitle">Στοιχεία ραντεβού</h3>
       <label>Όνομα πελάτη<input name="customer" required maxlength="100"></label>
       <label>Τηλέφωνο<input name="phone" type="tel" required maxlength="30"></label>
       <label>Όνομα κατοικιδίου<input name="pet" required maxlength="80"></label>
@@ -102,6 +121,7 @@
     <button class="secondary" id="complete">Ολοκλήρωση</button>
     <button class="secondary danger" id="cancel">Ακύρωση ραντεβού</button>
     <button class="secondary" id="restore">Επαναφορά σε προγραμματισμένο</button>
+    <p id="restoreConflict" class="danger" role="alert"></p>
   </dialog>
   <dialog id="confirmAction" aria-labelledby="question">
     <h2 id="question"></h2><p></p>
