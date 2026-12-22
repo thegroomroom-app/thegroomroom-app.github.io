@@ -1,5 +1,5 @@
 * { box-sizing: border-box }
-:root { font: 16px/1.45 system-ui, sans-serif; color: #183e35; background: #f5f8f5; --green: #116452; --muted: #556d66 }
+:root { font: 16px/1.45 system-ui, sans-serif; color: #183e35; background: #f5f8f5; --green: #116452; --muted: #556d66; --dialog-radius: 22px }
 body { margin: auto; max-width: 720px; --gutter: clamp(12px,4vw,28px); padding: env(safe-area-inset-top) var(--gutter) 0; height: 100dvh; display: flex; flex-direction: column }
 main { display: flex; flex-direction: column; min-height: 0; flex: 1 }
 header,nav,main > :not(#agendaViewport) { flex-shrink: 0 }
@@ -17,14 +17,15 @@ header { gap: 12px; padding: 12px 0 }
 .logo { width: 48px; color: #fff7df; background: var(--green); border-radius: 16px }
 header small,.heading span,#today { color: var(--green); background: #e0efe7; padding: 5px 10px; font-size: .78rem; font-weight: 650; border-radius: 20px; white-space: nowrap }
 header small { margin-left: auto }
-.week,.summary,dialog { background: white; border-radius: 22px; border: 1px solid #dee8e1; box-shadow: 0 4px 14px #143d3206 }
+.week,.summary,dialog { background: white; border: 1px solid #dee8e1; box-shadow: 0 4px 14px #143d3206 }
+.week,.summary { border-radius: 22px }
 .week { padding: 10px 8px 14px }
 .toolbar { padding: 0 4px 10px; gap: 2px }
 .toolbar button { min-width: 42px }
 .toolbar h2 { font-size: clamp(.88rem,4vw,1.08rem); text-align: center; flex: 1; text-wrap: balance }
 #today { margin-left: 4px; min-height: 40px; border-radius: 12px }
 #today:hover { background: #cee6d9 }
-#days, #agendaViewport, #editor, #monthViewport { touch-action: pan-y pinch-zoom }
+#days, #agendaViewport, #booking, #monthViewport { touch-action: pan-y pinch-zoom }
 #days { display: grid; grid-template-columns: repeat(7,1fr); gap: 2px }
 #days button { position: relative; font-size: .76rem; color: var(--muted); padding: 15px 0 7px }
 #days strong { display: block; font-size: 1.1rem; margin-top: 3px }
@@ -50,7 +51,21 @@ nav button { flex: 1; padding: 6px 0; font-size: .8rem; color: var(--muted) }
 nav svg { margin: 0 auto 3px }
 nav small { display: block; font-weight: 400 }
 nav [aria-current] { color: var(--green); background: #e7f3ed }
-dialog { width: min(90%,360px); padding: 24px; color: inherit }
+/* The frame clips all four corners. Only its inset child scrolls. */
+dialog {
+  width: min(90%,360px); max-height: 94dvh; color: inherit; overflow-wrap: anywhere;
+  border-radius: var(--dialog-radius); overflow: clip; padding: 10px 4px;
+  --body-padding: 14px 20px;
+}
+dialog[open] { display: flex; flex-direction: column }
+dialog > .dialogBody {
+  flex: 1 1 auto; min-height: 0; min-width: 0; padding: var(--body-padding);
+  overflow: hidden auto; overscroll-behavior: contain;
+}
+dialog.wideDialog {
+  width: min(96%,480px); max-width: 96%;
+  --body-padding: 0 14px max(6px,calc(env(safe-area-inset-bottom) - 10px));
+}
 dialog p { margin-top: 10px }
 dialog::backdrop { background: #112d2666 }
 @media (max-height: 740px) {
@@ -83,8 +98,6 @@ header > div { min-width: 0 }
 .completed { --accent: var(--green) }
 .cancelled { --accent: #616969; color: var(--accent) }
 .cancelled strong { text-decoration: line-through }
-#editor,#details,#settings { width: min(96%,480px); max-width: 96%; padding: 0 18px max(16px,env(safe-area-inset-bottom)) }
-#editor { --radius: 22px; border-radius: var(--radius); clip-path: inset(0 round var(--radius)); overflow: hidden auto }
 #bookingViewport { overflow: clip; overflow-clip-margin: 4px }
 #bookingTrack { display: flow-root }
 #backupControls { border: 0; padding: 0; margin: 0; min-width: 0 }
@@ -92,7 +105,6 @@ header > div { min-width: 0 }
 #settings #backupResult { color: var(--green); font-weight: 600 }
 #settings #backupResult.failure { color: #983b2d }
 :disabled { cursor: wait; opacity: .7 }
-dialog { max-height: 94dvh; overscroll-behavior: contain; overflow-wrap: anywhere }
 .bar { display: flex; align-items: center; justify-content: space-between; padding: 6px 0; position: sticky; top: 0; background: white; z-index: 1 }
 .bar button { width: 46px; font-size: 1.5rem }
 .notice { background: #e7f3ed; border-radius: 12px; padding: 10px; font-size: .85rem; margin: 0 }
@@ -107,7 +119,7 @@ output { font-size: .88rem; color: var(--green) }
 .danger { background: #fff1eb }
 [aria-invalid=true] { border-color: #983b2d }
 dd,#confirmAction p { white-space: pre-wrap }
-#confirmAction.sideBySide[open] { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px }
+#confirmAction.sideBySide > .dialogBody { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px }
 #confirmAction.sideBySide :is(h2,p) { grid-column: 1 / -1; margin: 0 }
 #confirmAction.sideBySide button { margin-top: 6px; min-height: 48px }
 #confirmAction.sideBySide .primary { grid-column: 2; grid-row: 3 }
@@ -160,7 +172,7 @@ dl { margin-top: 0 }
 #slots button { background: #e7f3ed; color: var(--green); font-size: 1rem; font-variant-numeric: tabular-nums }
 .struck { text-decoration: line-through }
 #slots [aria-haspopup=dialog] { background: #f1f1ef; color: #696d69 }
-#slotInfo { max-height: 76dvh; padding: 0 16px 16px }
+#slotInfo { max-height: 76dvh; --body-padding: 0 12px 6px }
 #slotReasons p { margin: 0; padding: 10px; background: #f1f1ef; border-radius: 12px }
 #slotReasons section { margin-top: 8px; padding: 12px; background: #f3f7fa; border-left: 3px solid #286595; border-radius: 8px; font-size: .92rem }
 #slotReasons strong { display: block; margin-bottom: 5px; font-size: 1rem }
@@ -172,7 +184,7 @@ dl { margin-top: 0 }
 .key .struck { color: var(--green) }
 .sectionTitle { border-top: 1px solid #dee8e1; margin-top: 18px; padding-top: 16px; font-size: 1rem }
 @media (max-width: 480px) {
-  #editor { width: calc(100% - 12px); max-width: 100%; height: calc(100dvh - 16px); max-height: 100dvh; border: none; padding: env(safe-area-inset-top) 12px max(16px,env(safe-area-inset-bottom)) }
+  #editor { width: calc(100% - 12px); max-width: 100%; height: calc(100dvh - 16px); max-height: 100dvh; border: none; --body-padding: max(0px,calc(env(safe-area-inset-top) - 10px)) 8px max(6px,calc(env(safe-area-inset-bottom) - 10px)) }
   #monthViewport { margin-inline: -8px }
 }
 @media (max-width: 350px) {
@@ -250,8 +262,10 @@ main[hidden], #booking label[hidden], #directory[hidden], #petChoices:empty, #ch
 #historyList .card small, #historyList .card b { text-align: right }
 #historyList .card b { color: var(--green) }
 #historyList .card strong { overflow-wrap: anywhere }
-#recordEditor { width: min(96%,480px); max-width: 96%; padding: 0 18px 16px }
-#recordForm fieldset { border: 0; margin: 0; padding: 0; min-width: 0 }
+#recordForm fieldset, #draftPetForm fieldset { border: 0; margin: 0; padding: 0; min-width: 0 }
+#draftPets .entry { grid-template-columns: 32px minmax(0,1fr); column-gap: 9px }
+#draftPets .logo { grid-row: 1 / 4; align-self: center; width: 32px; height: 32px; stroke: none; border-radius: 10px; background: #e7f3ed; color: var(--green) }
+#draftPets .danger { font-size: .83rem; padding: 0 7px }
 #recordError:empty { display: none }
 #suggestions { max-height: max(104px,30dvh); grid-auto-rows: max-content; overflow-y: auto; margin: 4px 0; gap: 3px; overscroll-behavior: contain }
 #suggestions .entry { grid-template-columns: minmax(0,1fr); min-height: 48px; align-content: center; gap: 0; padding: 4px 9px; border-radius: 10px; background: #f0f6f2; font-size: .92rem }

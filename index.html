@@ -7,13 +7,13 @@
   <meta name="theme-color" content="#116452">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/png" sizes="192x192" href="./icons/paw-192.png">
-  <link rel="stylesheet" href="./style.css" integrity="sha256-rmRXaSYdwG3M291wHy/+a7BHu2yzlcH6vKhdZOaolUU= sha256-nNsfmDoq0ivaTkknWGClmqn8jWzP0MUr3nfsIkSh2iM=">
+  <link rel="stylesheet" href="./style.css" integrity="sha256-tqlxNPr08AqXYwqpeg+/2ykxctna5hPHHCbyoMRvE0U= sha256-5ides/FbdI0dEvC4i4sC0yb9Zh2vwmpkOBu4DV+z7y4=">
   <script defer src="./storage.js" integrity="sha256-uRALSg1ofaWyreI/4hLwr3dnnDPZvlCTqfpqqSZruKg= sha256-TPcfpHLRTuWb4ONojC/p/vHd4lz1P+pjKjvAJsJJg6Q="></script>
-  <script defer src="./appointments.js" integrity="sha256-dHtmtSgj2rPav6ryVOFMcoHjCJNfEzTI2zPpqCgr1Xs= sha256-K7ZaefqH04uQPKTdt0EY6DAyds8L923YygqNP//+qLI="></script>
-  <script defer src="./calendar.js" integrity="sha256-1UhmlsttNAtYoT6RyJnSGq+7h6dV08cIq3xBx8IJhAY= sha256-MutTIf5y7wGCjJoFgu5vBd4snA09Zovt8bjReFzQkLM="></script>
-  <script defer src="./backup.js" integrity="sha256-pifGzZezstO40M/zUzse30UF6F/0UlUzjJ5nOloW71I= sha256-I2GLUtKFEHUjqazbvIXd7oX+R7q/0WmPVYDUUffpHvQ="></script>
+  <script defer src="./appointments.js" integrity="sha256-CSsAw+P2BDLltLVQSOpr+7ZGQsBYBW2fJXuL2fhoO6A= sha256-NOc8DySHG6GwOK3hCwNV8/T8EMnsXyqb0Z0Cyl4sZmQ="></script>
+  <script defer src="./calendar.js" integrity="sha256-CzGUK68kBau1yqYuILXkqH4ud3+FtLW0PQhZtFRKYR4= sha256-4cZBmusLxLAqyQ9GjfzmQoRUz+Z99brTtzkoZsKuy/Y="></script>
+  <script defer src="./backup.js" integrity="sha256-o4RxBShJatQvpawRa/oaF4OxfnktQ0KvMIOfzwoyZK8= sha256-QjYY0MqnDv+ruf7AJMBFAYARyeUfVAII9jJAC+pnvPc="></script>
   <script defer src="./offline.js" integrity="sha256-0G4RSj5kE71r6jO52U/hsNHiJmtzWw1B7dBn5mMJ41M= sha256-RsrAeuzOuYvvICq9GMHCrX3g6TJGUVlbKH1/B8rhJu0="></script>
-  <script defer src="./customers.js" integrity="sha256-Gg5oDJf8PIjXkqubC+YwNumE6/fzi5yIb8TPmRnQhA4= sha256-TBBf3h5HJ3hQCL55EA4KR8iqDDEJpflBDRfmPY1jWMc="></script>
+  <script defer src="./customers.js" integrity="sha256-6W+4qZXUC6dvGd9s122v0NgQhUef41jvWrkPMHnmYIg= sha256-61knRkX9ckGwCbMnFPxXNhR+kPppO1XIHq+0d3wsl3U="></script>
 </head>
 <body>
   <header>
@@ -77,26 +77,38 @@
     <button id="customersButton" disabled><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21v-2a7 5 0 0 1 14 0v2m0-17q7 4 0 8m2 3q4 1 4 6"/></svg>Πελάτες</button>
     <button id="settingsButton" disabled><svg viewBox="0 0 24 24"><path d="M4 7h6m4 0h6M4 17h10m4 0h2"/><circle cx="10" cy="7" r="3"/><circle cx="16" cy="17" r="3"/></svg>Ρυθμίσεις</button>
   </nav>
-  <dialog id="recordEditor" aria-labelledby="recordTitle">
-    <form id="recordForm" autocomplete="off">
+  <dialog id="recordEditor" class="wideDialog" aria-labelledby="recordTitle">
+    <form class="dialogBody" id="recordForm" autocomplete="off">
       <div class="bar"><h2 id="recordTitle"></h2><button type="button" class="close" aria-label="Κλείσιμο">×</button></div>
       <label><span id="nameLabel"></span><input name="name" required></label>
       <fieldset id="personFields">
         <label>Τηλέφωνο<input type="tel" name="phone" maxlength="30"></label>
         <label>Σημειώσεις<textarea name="notes" rows="3"></textarea></label>
       </fieldset>
+      <section id="customerPets" aria-labelledby="draftPetCount" hidden>
+        <div class="directoryBar historyBar">
+          <h3 id="draftPetCount" aria-live="polite"></h3>
+          <button type="button" class="bookPet" id="addDraftPet">+ Προσθήκη</button>
+        </div>
+        <div class="entries" id="draftPets"></div>
+      </section>
       <fieldset id="petFields">
         <label>Φυλή<input name="breed"></label>
-        <label>Περιποίηση<textarea name="grooming" rows="2"></textarea></label>
-        <label>Συμπεριφορά<textarea name="behavior" rows="2"></textarea></label>
-        <label>Ιδιαίτερες ανάγκες<textarea name="needs" rows="2"></textarea></label>
+        <label>Σημειώσεις<textarea name="grooming" rows="3" placeholder="Περιποίηση, συμπεριφορά, ιδιαίτερες ανάγκες..."></textarea></label>
       </fieldset>
       <p class="danger" id="recordError" role="alert"></p>
       <button class="primary">Αποθήκευση</button>
     </form>
   </dialog>
-  <dialog id="editor" aria-labelledby="editTitle">
-    <form id="booking" autocomplete="off" method="dialog" novalidate>
+  <dialog id="draftPetEditor" class="wideDialog" aria-labelledby="draftPetTitle">
+    <form class="dialogBody" id="draftPetForm" autocomplete="off">
+      <div class="bar"><h2 id="draftPetTitle"></h2><button type="button" class="close" aria-label="Κλείσιμο">×</button></div>
+      <label>Όνομα κατοικιδίου<input name="name" required maxlength="80"></label>
+      <button class="primary"></button>
+    </form>
+  </dialog>
+  <dialog id="editor" class="wideDialog" aria-labelledby="editTitle">
+    <form class="dialogBody" id="booking" autocomplete="off" method="dialog" novalidate>
       <div class="bar"><h2 id="editTitle"></h2><button type="button" class="close" aria-label="Κλείσιμο">×</button></div>
       <input name="date" type="hidden">
       <button type="button" id="dateChoice" aria-controls="picker" aria-expanded="false"></button>
@@ -159,46 +171,56 @@
     </form>
   </dialog>
   <dialog id="slotInfo" aria-labelledby="slotTitle">
-    <div class="bar"><h2 id="slotTitle"></h2><button type="button" class="close" aria-label="Κλείσιμο">×</button></div>
-    <div id="slotReasons"></div>
+    <div class="dialogBody">
+      <div class="bar"><h2 id="slotTitle"></h2><button type="button" class="close" aria-label="Κλείσιμο">×</button></div>
+      <div id="slotReasons"></div>
+    </div>
   </dialog>
-  <dialog id="details" aria-labelledby="detailTitle">
-    <div class="bar"><h2 id="detailTitle">Ραντεβού</h2><button class="close" aria-label="Κλείσιμο">×</button></div>
-    <dl></dl>
-    <section class="contact" aria-label="Επικοινωνία με πελάτη">
-      <a id="callCustomer">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h4l2 5-3 2a16 16 0 0 0 6 6l2-3 5 2v4a2 2 0 0 1-2 2A18 18 0 0 1 3 5a2 2 0 0 1 2-2Z"/></svg>
-        Κλήση
-      </a>
-      <a id="confirmSms">SMS επιβεβαίωσης</a>
-      <a id="remindSms">SMS υπενθύμισης</a>
-    </section>
-    <p id="contactNote"></p>
-    <button class="primary" id="edit">Επεξεργασία</button>
-    <button class="secondary" id="complete">Ολοκλήρωση</button>
-    <button class="secondary danger" id="cancel">Ακύρωση ραντεβού</button>
-    <button class="secondary" id="restore">Επαναφορά σε προγραμματισμένο</button>
-    <p id="restoreConflict" class="danger" role="alert"></p>
+  <dialog id="details" class="wideDialog" aria-labelledby="detailTitle">
+    <div class="dialogBody">
+      <div class="bar"><h2 id="detailTitle">Ραντεβού</h2><button class="close" aria-label="Κλείσιμο">×</button></div>
+      <dl></dl>
+      <section class="contact" aria-label="Επικοινωνία με πελάτη">
+        <a id="callCustomer">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3h4l2 5-3 2a16 16 0 0 0 6 6l2-3 5 2v4a2 2 0 0 1-2 2A18 18 0 0 1 3 5a2 2 0 0 1 2-2Z"/></svg>
+          Κλήση
+        </a>
+        <a id="confirmSms">SMS επιβεβαίωσης</a>
+        <a id="remindSms">SMS υπενθύμισης</a>
+      </section>
+      <p id="contactNote"></p>
+      <button class="primary" id="edit">Επεξεργασία</button>
+      <button class="secondary" id="complete">Ολοκλήρωση</button>
+      <button class="secondary danger" id="cancel">Ακύρωση ραντεβού</button>
+      <button class="secondary" id="restore">Επαναφορά σε προγραμματισμένο</button>
+      <p id="restoreConflict" class="danger" role="alert"></p>
+    </div>
   </dialog>
   <dialog id="confirmAction" aria-labelledby="question">
-    <h2 id="question"></h2><p></p>
-    <button class="primary"></button>
-    <button class="secondary close">Επιστροφή</button>
+    <div class="dialogBody">
+      <h2 id="question"></h2><p></p>
+      <button class="primary"></button>
+      <button class="secondary close">Επιστροφή</button>
+    </div>
   </dialog>
   <dialog id="saveError" aria-label="Αποτυχία αποθήκευσης">
-    <p>Η αλλαγή δεν αποθηκεύτηκε. Έλεγξε τον διαθέσιμο χώρο και δοκίμασε ξανά. Αν το πρόβλημα επιμένει, άνοιξε ξανά την εφαρμογή.</p>
-    <form method="dialog"><button class="primary">Επιστροφή</button></form>
+    <div class="dialogBody">
+      <p>Η αλλαγή δεν αποθηκεύτηκε. Έλεγξε τον διαθέσιμο χώρο και δοκίμασε ξανά. Αν το πρόβλημα επιμένει, άνοιξε ξανά την εφαρμογή.</p>
+      <form method="dialog"><button class="primary">Επιστροφή</button></form>
+    </div>
   </dialog>
-  <dialog id="settings" aria-labelledby="settingsTitle">
-    <div class="bar"><h2 id="settingsTitle">Ρυθμίσεις</h2><button class="close" aria-label="Κλείσιμο">×</button></div>
-    <h3>Αντίγραφα ασφαλείας</h3>
-    <p class="notice">Αυτόματη εξαγωγή μία φορά την ημέρα αν υπάρχουν αλλαγές. Έλεγξε τις Λήψεις της συσκευής.</p>
-    <p>Το αρχείο JSON περιέχει μη κρυπτογραφημένα προσωπικά δεδομένα. Φύλαξέ το σε ασφαλές μέρος.</p>
-    <fieldset id="backupControls">
-      <button class="primary" id="exportAll">Εξαγωγή σε JSON</button>
-      <label>Επαναφορά από JSON<input type="file" id="backupFile" accept=".json,application/json"></label>
-    </fieldset>
-    <p role="status" id="backupResult"></p>
+  <dialog id="settings" class="wideDialog" aria-labelledby="settingsTitle">
+    <div class="dialogBody">
+      <div class="bar"><h2 id="settingsTitle">Ρυθμίσεις</h2><button class="close" aria-label="Κλείσιμο">×</button></div>
+      <h3>Αντίγραφα ασφαλείας</h3>
+      <p class="notice">Αυτόματη εξαγωγή μία φορά την ημέρα αν υπάρχουν αλλαγές. Έλεγξε τις Λήψεις της συσκευής.</p>
+      <p>Το αρχείο JSON περιέχει μη κρυπτογραφημένα προσωπικά δεδομένα. Φύλαξέ το σε ασφαλές μέρος.</p>
+      <fieldset id="backupControls">
+        <button class="primary" id="exportAll">Εξαγωγή σε JSON</button>
+        <label>Επαναφορά από JSON<input type="file" id="backupFile" accept=".json,application/json"></label>
+      </fieldset>
+      <p role="status" id="backupResult"></p>
+    </div>
   </dialog>
 </body>
 </html>

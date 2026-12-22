@@ -125,7 +125,7 @@ function showDetails(a) {
   document.querySelector('#cancel').hidden = a.status === 'cancelled';
   document.querySelector('#restore').hidden = a.status === 'scheduled';
   details.showModal();
-  details.scrollTop = 0;
+  details.firstElementChild.scrollTop = 0;
 }
 
 function ask(title, message, action, proceed, sideBySide = false, backLabel = 'Επιστροφή') {
@@ -280,7 +280,7 @@ function showSlotInfo(start, duration, conflicts) {
     reasons.append(item);
   }
   popup.showModal();
-  popup.scrollTop = 0;
+  popup.firstElementChild.scrollTop = 0;
 }
 
 function updateSchedule(keepStart = false) {
@@ -392,7 +392,7 @@ function openEditor(a, freeStart, customer, pet) {
   protectChanges(editor, bookingState, () => saving, discard =>
     ask('Απόρριψη αλλαγών;', 'Οι αλλαγές στη φόρμα θα χαθούν.', 'Απόρριψη', discard));
   editor.showModal();
-  editor.scrollTop = 0;
+  booking.scrollTop = 0;
   editor.querySelector('.close').focus();
 }
 
@@ -445,7 +445,7 @@ details.oncancel = event => {
 for (const button of document.querySelectorAll('.close')) {
   button.onclick = () => {
     const modal = button.closest('dialog');
-    if (modal === editor || modal.id === 'recordEditor') modal.requestClose();
+    if (modal === editor || modal.id === 'recordEditor' || modal.id === 'draftPetEditor') modal.requestClose();
     else modal.close();
   };
 }

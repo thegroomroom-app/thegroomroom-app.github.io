@@ -20,6 +20,57 @@ const server = http.createServer((req,res) => {
   res.end(release.get(name));
 });
 
+async function testDialogs(browser, url) {
+  release = current;
+  const page = await browser.newPage();
+  try {
+    await page.goto(url);
+    await page.waitForSelector('#create:enabled');
+    for (const [width,height] of [[1280,720],[320,480],[568,320]]) {
+      await page.setViewportSize({width,height});
+      const issues = await page.evaluate(() => {
+        const failures = [];
+        const radius = getComputedStyle(document.documentElement).getPropertyValue('--dialog-radius').trim();
+        for (const modal of document.querySelectorAll('dialog')) {
+          const check = (ok,reason) => { if (!ok) failures.push(modal.id + ': ' + reason); };
+          const body = modal.querySelector(':scope > .dialogBody:only-child');
+          check(body,'missing inner container');
+          if (!body) continue;
+          modal.showModal();
+          const style = getComputedStyle(modal);
+          check(parseFloat(radius) > 0 && ['TopLeft','TopRight','BottomLeft','BottomRight']
+            .every(corner => style['border'+corner+'Radius'] === radius),'unequal corners');
+          // Force overflow even in short prompts and verify the last control is reachable.
+          const spacer = document.createElement('div');
+          spacer.style.height = '110vh';
+          const end = document.createElement('button');
+          end.type = 'button';
+          end.textContent = 'TEST';
+          body.append(spacer,end);
+          body.scrollTop = body.scrollHeight;
+          const box = modal.getBoundingClientRect();
+          const inner = body.getBoundingClientRect();
+          const last = end.getBoundingClientRect();
+          check(box.top >= 0 && box.bottom <= innerHeight && box.left >= 0 && box.right <= innerWidth,'viewport');
+          check(inner.right < box.right && inner.top > box.top && inner.bottom < box.bottom,'scrollbar inset');
+          check(getComputedStyle(body).overflowY === 'auto' && body.scrollTop > 0,'inner scroll');
+          check(modal.scrollHeight <= modal.clientHeight + 1 && !modal.scrollTop,'frame scroll');
+          check(last.top >= inner.top && last.bottom <= inner.bottom + 1,'last control clipped');
+          check(body.scrollWidth <= body.clientWidth + 1,'horizontal overflow');
+          spacer.remove();
+          end.remove();
+          modal.close();
+        }
+        return failures;
+      });
+      assert.deepEqual(issues,[],width+'x'+height+' '+issues.join(', '));
+    }
+    console.log('PASS all dialog frames, inset scrolling and last control on desktop, narrow and landscape screens');
+  } finally {
+    await page.close();
+  }
+}
+
 async function testRecordChanges(browser, url) {
   release = current;
   const context = await browser.newContext({viewport:{width:360,height:740}});
@@ -57,11 +108,12 @@ async function testRecordChanges(browser, url) {
         const open = pet ? (editing ? '#petList .entry' : '#newPet') : (editing ? '#editCustomer' : '#newCustomer');
         const suffix = editing ? 'EDIT' : 'NEW';
         const row = pet
-          ? {name:'  LoUna  '+suffix+' ',breed:'BREED '+suffix,grooming:'G '+suffix,behavior:'B '+suffix,needs:'N '+suffix}
+          ? {name:'  LoUna  '+suffix+' ',breed:'BREED '+suffix,grooming:'G '+suffix+'\nB\nN'}
           : {name:'  MaRiA  '+suffix+' ',phone:editing ? '00000001' : '00000000',notes:'NOTES '+suffix};
         const before = await data();
         await click(open);
         const initial = await values();
+        if (pet) await checkPetFields(page,'#recordForm');
         await click('#recordEditor .close');
         await closed();
         await click(open);
@@ -138,6 +190,148 @@ async function testRecordChanges(browser, url) {
     await click('#confirmAction .primary');
     assert(await page.isHidden('#editor'));
     assert.deepEqual(errors,[]);
+  } finally {
+    await context.close();
+  }
+}
+
+async function checkPetFields(page, selector) {
+  const form = page.locator(selector);
+  assert.deepEqual(await form.evaluate(f => [...new FormData(f).keys()]),['name','breed','grooming']);
+  assert.deepEqual(await form.locator(':required').evaluateAll(fields => fields.map(f => f.name)),['name']);
+  assert.equal(await form.locator('textarea:visible').getAttribute('placeholder'),
+    'Περιποίηση, συμπεριφορά, ιδιαίτερες ανάγκες...');
+  assert.equal(await form.locator('.notice').count(),0);
+  assert(await form.evaluate(f => f.scrollHeight <= f.clientHeight + 1));
+}
+
+async function testCustomerPets(browser, url) {
+  release = current;
+  const context = await browser.newContext({viewport:{width:320,height:480},hasTouch:true});
+  context.setDefaultTimeout(5000);
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror',error => errors.push(error.message));
+  const tap = selector => page.tap(selector);
+  const data = () => page.evaluate(() => snapshot());
+  const close = () => page.keyboard.press('Escape');
+  const save = () => tap('#recordForm .primary');
+  const discard = () => tap('#confirmAction .primary');
+  const first = '#draftPets .entry';
+  const add = '#addDraftPet';
+  async function change(selector, values) {
+    await tap(selector);
+    await checkPetFields(page,'#draftPetForm');
+    for (const [field,value] of Object.entries(values)) {
+      await page.fill('#draftPetForm [name='+field+']',value);
+    }
+    await tap('#draftPetForm .primary');
+    assert(await page.isHidden('#draftPetEditor'));
+  }
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+    await context.setOffline(true);
+    await tap('#customersButton');
+    const empty = await data();
+    await tap('#newCustomer');
+    await change(add,{name:'TEMP'});
+    await tap('#draftPets .danger');
+    await discard();
+    assert.equal(await page.innerText('#draftPetCount'),'Κατοικίδια (0)');
+    await close();
+    assert(await page.isHidden('#recordEditor'));
+
+    await tap('#newCustomer');
+    await page.fill('#recordForm [name=name]','TEST OWNER');
+    await page.fill('#recordForm [name=notes]','NOTE');
+    const pet = {name:' Max ',breed:'TEST BREED',grooming:'G\nB\nN'};
+    await change(add,pet);
+    await change(add,{name:'TEMP'});
+    await change('#draftPets .petRow:last-child .entry',{name:'TEST TWO'});
+    assert.equal(await page.innerText('#draftPetCount'),'Κατοικίδια (2)');
+    assert.equal(await page.locator('#draftPets svg').count(),2);
+    assert(await page.evaluate(() => recordEditor.scrollWidth <= recordEditor.clientWidth));
+    await tap(first);
+    await page.fill('#draftPetForm [name=breed]','CANCEL');
+    await tap('#draftPetEditor .close');
+    await tap('#confirmAction .close');
+    assert.equal(await page.inputValue('#draftPetForm [name=breed]'),'CANCEL');
+    await close();
+    await discard();
+    assert.match(await page.innerText(first),/TEST BREED/);
+    assert.deepEqual(await data(),empty);
+
+    // Fail after both pet inserts have succeeded, before transaction completion.
+    await page.evaluate(() => {
+      const proto = IDBObjectStore.prototype;
+      const insert = proto.add;
+      let count = 0;
+      proto.add = function(...args) {
+        const request = insert.apply(this,args);
+        if (this.name === 'pets' && ++count === 2) {
+          proto.add = insert;
+          request.addEventListener('success',() => this.transaction.abort());
+        }
+        return request;
+      };
+    });
+    await save();
+    await page.waitForSelector('#recordError:not(:empty)');
+    assert.deepEqual(await data(),empty);
+    await close();
+    await tap('#confirmAction .close');
+    assert.equal(await page.inputValue('#recordForm [name=notes]'),'NOTE');
+    await save();
+    await page.waitForSelector('#recordEditor',{state:'hidden'});
+    const created = await data();
+    assert.equal(created.customers.length,1);
+    assert.equal(created.pets.length,2);
+    const owner = created.customers[0].id;
+    assert(created.pets.every(p => p.customerId === owner));
+    const max = created.pets.find(p => p.name === pet.name);
+    assert.deepEqual(max,{...pet,id:max.id,customerId:owner,behavior:'',needs:''});
+    assert(created.pets.some(p => p.name === 'TEST TWO'));
+    console.log('PASS offline customer drafts, nested cancel, removal, atomic rollback and retry');
+
+    await page.locator('#petList .petRow',{hasText:'Max'}).locator('.bookPet').tap();
+    await page.fill('#booking [name=start]','11:00');
+    await page.fill('#booking [name=duration]','60');
+    await page.getByRole('radio',{name:'Μπάνιο'}).tap();
+    await tap('#booking .primary');
+    await page.waitForSelector('#editor',{state:'hidden'});
+    const before = await data();
+    assert.equal(before.appointments[0].petId,max.id);
+    const edit = '#draftPets .entry:has-text("Max")';
+    await tap('#editCustomer');
+    assert.equal(await page.locator('#draftPets .danger').count(),0);
+    await change(edit,{name:'TEMP'});
+    await close();
+    await tap('#confirmAction .close');
+    await change('#draftPets .entry:has-text("TEMP")',{name:pet.name});
+    await close();
+    assert(await page.isHidden('#recordEditor'));
+    await tap('#editCustomer');
+    await change(edit,{name:'RENAMED'});
+    await change(add,{name:'TEST THREE'});
+    await tap('#recordEditor .close');
+    await discard();
+    assert.deepEqual(await data(),before);
+    await tap('#editCustomer');
+    await page.fill('#recordForm [name=name]','EDIT OWNER');
+    await change(edit,{name:'RENAMED'});
+    await change(add,{name:'TEST THREE'});
+    assert.deepEqual(await data(),before);
+    await save();
+    await page.waitForSelector('#recordEditor',{state:'hidden'});
+    const after = await data();
+    assert.deepEqual(after.customers,[{...created.customers[0],name:'EDIT OWNER'}]);
+    assert.deepEqual(after.appointments,before.appointments);
+    assert.equal(after.pets.length,3);
+    assert.deepEqual(after.pets.find(p => p.id === max.id),{...max,name:'RENAMED'});
+    assert(after.pets.some(p => p.name === 'TEST THREE' && p.customerId === owner));
+    assert.deepEqual(errors,[]);
+    console.log('PASS pet-only guard, revert, discard, combined edit, UUID and history');
   } finally {
     await context.close();
   }
@@ -443,7 +637,7 @@ async function test() {
       await click('#newPet');
       await fill('#recordForm [name=name]','Louna');
       assert.equal(await p.getByText(/Χρήση ελληνικών/).count(),0);
-      await form('#recordForm',{name,breed:'TEST',grooming:'G',behavior:'B',needs:'N'});
+      await form('#recordForm',{name,breed:'TEST',grooming:'G\nB\nN'});
       assert.equal(await p.isVisible('#historyPet'),name === 'Μόκα');
     }
     await fits();
@@ -604,6 +798,39 @@ async function test() {
     assert.deepEqual(await data(),saved);
     await restore(legacy);
     assert.deepEqual(await data(),{appointments:legacy.records,customers:[],pets:[]});
+    const splitBackup = structuredClone(modern);
+    const oldPet = splitBackup.pets.find(pet => pet.id === petId);
+    Object.assign(oldPet,{grooming:'G1\r\nG2',behavior:'B',needs:'N'});
+    await restore(splitBackup);
+    await click('#settings .close');
+    await click('#customersButton');
+    await p.locator('#matches button',{hasText:'TEST CURRENT'}).click();
+    const combined = 'Περιποίηση: G1\nG2\nΣυμπεριφορά: B\nΙδιαίτερες ανάγκες: N';
+    const card = p.locator('#petList .entry',{hasText:'TEST PET'});
+    assert.equal((await card.locator('span').textContent()).replace(/\r\n/g,'\n'),'Σημειώσεις · '+combined);
+    await card.click();
+    assert.equal(await p.inputValue('#recordForm [name=grooming]'),combined);
+    await form('#recordForm',{breed:'EDIT'});
+    assert.deepEqual((await data()).pets.find(pet => pet.id === petId),{...oldPet,breed:'EDIT'});
+    await click('#editCustomer');
+    await p.locator('#draftPets .entry',{hasText:'TEST PET'}).click();
+    assert.equal(await p.inputValue('#draftPetForm [name=grooming]'),combined);
+    const edited = combined+'\nNEW';
+    await form('#draftPetForm',{grooming:edited});
+    await click('#recordEditor .close');
+    await click('#confirmAction .close');
+    assert.equal((await data()).pets.find(pet => pet.id === petId).needs,'N');
+    await form('#recordForm',{});
+    const merged = await data();
+    assert.deepEqual(merged.pets.find(pet => pet.id === petId),
+      {...oldPet,breed:'EDIT',grooming:edited,behavior:'',needs:''});
+    assert.deepEqual(merged.appointments,saved.appointments);
+    await card.click();
+    assert.equal(await p.inputValue('#recordForm [name=grooming]'),edited);
+    await click('#recordEditor .close');
+    await click('#home');
+    await click('#settingsButton');
+    console.log('PASS split v2 notes, unchanged legacy strings, merged editing and history');
     await restore(modern);
     assert.deepEqual(await data(),saved);
     console.log('PASS actual JSON v1/v2 downloads, invalid owner rejection, cancellation and full restore');
@@ -701,7 +928,9 @@ async function test() {
     assert.deepEqual(errors,[]);
     console.log('PASS distinct same-name and shared-phone customers, explicit card from legacy visit');
     await context.close();
+    await testDialogs(browser,url);
     await testRecordChanges(browser,url);
+    await testCustomerPets(browser,url);
     await testServices(browser,url);
     await testHours(browser,url);
   } finally {

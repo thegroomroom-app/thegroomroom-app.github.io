@@ -123,7 +123,7 @@ async function test() {
         window.formIssues = new Set();
         function sample() {
           const [left,right] = bounds(editor);
-          if (editor.scrollLeft || editor.scrollWidth > editor.clientWidth) formIssues.add('horizontal overflow');
+          if ([editor,booking].some(node => node.scrollLeft || node.scrollWidth > node.clientWidth)) formIssues.add('horizontal overflow');
           nodes.forEach((node,i) => {
             const [x,end] = bounds(node);
             if (x < left || end > right || x !== original[i][0] || end !== original[i][1])
@@ -267,7 +267,7 @@ async function test() {
       await checkForm();
       assert.equal(await page.inputValue('#booking [name=date]'),'2024-01-02');
       await swipe(200,600,190,360);
-      await page.waitForFunction(() => editor.scrollTop > 0, null, {timeout:2000});
+      await page.waitForFunction(() => booking.scrollTop > 0, null, {timeout:2000});
       await checkForm();
       await page.evaluate(() => cancelAnimationFrame(sampleFrame));
       await page.click('#editor .close');
@@ -286,7 +286,7 @@ async function test() {
     for (const [name,value] of Object.entries({duration:'60',customer:'TEST DRAFT',phone:'0000000000',
       pet:'TEST PET',price:'23,50',notes:'TEST NOTES'})) await page.fill('#booking [name='+name+']',value);
     await page.getByRole('radio',{name:'Γενικό'}).check();
-    await page.evaluate(() => { editor.scrollTop = 0; });
+    await page.evaluate(() => { booking.scrollTop = 0; });
     await watchForm();
     await swipe(300,await centerY('#dateChoice'),80);
     await checkForm();

@@ -295,7 +295,7 @@ function enableCalendarSwipe() {
       ], {...timing, easing:'linear'});
       animation.onfinish = () => {
         chooseDate(next, true);
-        editor.scrollTop = scrollTop;
+        booking.scrollTop = scrollTop;
       };
       return;
     }
@@ -350,7 +350,7 @@ function enableCalendarSwipe() {
     const {clientX: x, clientY: y, identifier} = event.touches[0];
     if (x <= edge || x >= innerWidth - edge || y >= innerHeight - edge) return;
     const surface = formDay ? bookingViewport : month ? monthViewport : viewport;
-    const scroller = month || formDay ? editor : agenda;
+    const scroller = month || formDay ? booking : agenda;
     start = {x, y, identifier, month, scroller, scrollTop: scroller.scrollTop,
       track: formDay ? bookingTrack : month ? monthTrack : agendaTrack,
       width: surface.getBoundingClientRect().width, offset: 0};
@@ -378,7 +378,7 @@ function enableCalendarSwipe() {
   document.addEventListener('touchend', event => {
     if (!start || animation) return;
     const touch = event.changedTouches[0];
-    const blocked = start.scroller === editor
+    const blocked = start.scroller === booking
       ? !editor.open || start.month === picker.hidden || document.querySelector('dialog[open]:not(#editor)')
       : document.querySelector('dialog[open]');
     if (!start.dragging || event.touches.length || touch.identifier !== start.identifier ||

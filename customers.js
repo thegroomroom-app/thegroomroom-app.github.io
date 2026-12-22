@@ -111,9 +111,8 @@ function displayDirectory() {
     pets.append(row);
     const item = action(row, '', () => editRecord(true, pet), 'entry');
     appendText(item, 'strong', [pet.name, pet.breed].filter(Boolean).join(' · '));
-    for (const [label, value] of [['Περιποίηση', pet.grooming], ['Συμπεριφορά', pet.behavior], ['Ανάγκες', pet.needs]]) {
-      if (value) appendText(item, 'span', label + ' · ' + value);
-    }
+    const notes = petNotes(pet);
+    if (notes) appendText(item, 'span', 'Σημειώσεις · ' + notes);
     appendText(item, 'small', 'Επεξεργασία');
     const book = action(row, '+ Ραντεβού', () => openEditor(null, undefined, customer, pet), 'bookPet');
     book.setAttribute('aria-label', 'Νέο ραντεβού για ' + pet.name);
@@ -160,33 +159,121 @@ directoryQuery.oninput = displayDirectory;
 byId('newCustomer').onclick = () => editRecord(false);
 byId('newPet').onclick = () => editRecord(true);
 
-const recordName = recordForm.elements.namedItem('name');
+// Keep a separate set of the same pet controls while the customer dialog is open.
+const draftEditor = byId('draftPetEditor');
+const draftForm = byId('draftPetForm');
+const draftFields = byId('petFields').cloneNode(true);
+draftFields.removeAttribute('id');
+draftForm.querySelector('.primary').before(draftFields);
+
+// Schema 2 keeps three strings. Only edited notes are consolidated into grooming.
+function petNotes(pet) {
+  if (!pet.behavior && !pet.needs) return pet.grooming;
+  return [
+    pet.grooming && 'Περιποίηση: ' + pet.grooming,
+    pet.behavior && 'Συμπεριφορά: ' + pet.behavior,
+    pet.needs && 'Ιδιαίτερες ανάγκες: ' + pet.needs
+  ].filter(Boolean).join('\n');
+}
+
+function prepareRecord(modal, form, original, pets = []) {
+  form.reset();
+  for (const [key,value] of Object.entries(original ?? {})) {
+    const field = form.elements.namedItem(key);
+    if (field) field.value = key === 'grooming' ? petNotes(original) : value;
+  }
+  const state = () => JSON.stringify([[...new FormData(form)], pets]);
+  protectChanges(modal, state, () => modal.inert, discard =>
+    ask('Μη αποθηκευμένες αλλαγές',
+      'Οι αλλαγές που πραγματοποίησες δεν έχουν αποθηκευτεί. Θέλεις να τις απορρίψεις;',
+      'Απόρριψη αλλαγών', discard, false, 'Συνέχεια επεξεργασίας'));
+}
+
+function recordValues(form, original) {
+  const row = Object.fromEntries([...new FormData(form)].map(([k,v]) =>
+    [k, k === 'name' || k === 'grooming' ? v : v.trim()]));
+  if (!('grooming' in row)) return row;
+  // Textareas normalize CRLF on input. Keep the original strings on unrelated edits.
+  if (original && row.grooming === petNotes(original).replace(/\r\n?/g, '\n')) {
+    return {...original, name:row.name, breed:row.breed};
+  }
+  return {...row, behavior:'', needs:''};
+}
+
+function managePets(customerId, pets, originals) {
+  const list = byId('draftPets');
+  const add = byId('addDraftPet');
+  add.onclick = () => edit(pets.length);
+
+  function edit(index) {
+    const pet = pets[index];
+    byId('draftPetTitle').textContent = pet ? 'Επεξεργασία κατοικιδίου' : 'Νέο κατοικίδιο';
+    draftForm.querySelector('.primary').textContent = pet ? 'Εφαρμογή αλλαγών' : 'Προσθήκη';
+    prepareRecord(draftEditor, draftForm, pet);
+    draftForm.onsubmit = event => {
+      event.preventDefault();
+      const values = recordValues(draftForm, originals.get(pet?.id));
+      if (!values.name.trim()) return draftForm.elements.namedItem('name').focus();
+      const row = {...pet, ...values, id:pet?.id ?? crypto.randomUUID(), customerId};
+      function apply() {
+        pets[index] = row;
+        draftEditor.close();
+        render();
+        list.children[index].querySelector('.entry').focus();
+      }
+      if (!pet && duplicate(row, true, pets)) confirmNew(apply);
+      else apply();
+    };
+    draftEditor.showModal();
+    draftEditor.firstElementChild.scrollTop = 0;
+  }
+
+  function render() {
+    byId('draftPetCount').textContent = 'Κατοικίδια (' + pets.length + ')';
+    list.replaceChildren();
+    pets.forEach((pet,index) => {
+      const row = document.createElement('div');
+      row.className = 'petRow';
+      list.append(row);
+      const item = action(row, '', () => edit(index), 'entry');
+      item.append(document.querySelector('header .logo').cloneNode(true));
+      appendText(item, 'strong', pet.name);
+      if (pet.breed) appendText(item, 'span', pet.breed);
+      appendText(item, 'small', 'Επεξεργασία');
+      if (!originals.has(pet.id)) {
+        const remove = action(row, 'Αφαίρεση', () =>
+          ask('Αφαίρεση κατοικιδίου', 'Να αφαιρεθεί από τη φόρμα το κατοικίδιο «' + pet.name + '»;', 'Αφαίρεση', () => {
+            pets.splice(index, 1);
+            render();
+            add.focus();
+          }), 'danger');
+        remove.setAttribute('aria-label', 'Αφαίρεση ' + pet.name);
+      }
+    });
+  }
+  render();
+}
+
 function editRecord(isPet, original) {
-  recordForm.reset();
+  const id = original?.id ?? crypto.randomUUID();
+  const pets = isPet ? [] : [...(petsByOwner.get(id) ?? [])];
+  const originals = new Map(pets.map(pet => [pet.id, pet]));
+  byId('customerPets').hidden = isPet;
+  if (!isPet) managePets(id, pets, originals);
   byId('recordError').textContent = '';
   byId('recordTitle').textContent = isPet ? (original ? 'Επεξεργασία κατοικιδίου' : 'Νέο κατοικίδιο')
     : (original ? 'Επεξεργασία πελάτη' : 'Νέος πελάτης');
   byId('nameLabel').textContent = isPet ? 'Όνομα κατοικιδίου' : 'Ονοματεπώνυμο';
+  const recordName = recordForm.elements.namedItem('name');
   recordName.maxLength = isPet ? 80 : 100;
   byId('personFields').disabled = byId('personFields').hidden = isPet;
   byId('petFields').disabled = byId('petFields').hidden = !isPet;
-  if (original) {
-    for (const [key,value] of Object.entries(original)) {
-      const field = recordForm.elements.namedItem(key);
-      if (field) field.value = value;
-    }
-  }
-  // FormData excludes the disabled fields belonging to the other record type.
-  const recordState = () => JSON.stringify([...new FormData(recordForm)]);
-  protectChanges(recordEditor, recordState, () => recordEditor.inert, discard =>
-    ask('Μη αποθηκευμένες αλλαγές',
-      'Οι αλλαγές που πραγματοποίησες δεν έχουν αποθηκευτεί. Θέλεις να τις απορρίψεις;',
-      'Απόρριψη αλλαγών', discard, false, 'Συνέχεια επεξεργασίας'));
+  prepareRecord(recordEditor, recordForm, original, pets);
   recordForm.onsubmit = event => {
     event.preventDefault();
-    const row = Object.fromEntries([...new FormData(recordForm)].map(([k,v]) => [k,k === 'name' ? v : v.trim()]));
+    const row = recordValues(recordForm, original);
     if (!row.name.trim()) return recordName.focus();
-    row.id = original?.id ?? crypto.randomUUID();
+    row.id = id;
     if (isPet) row.customerId = profileId;
     async function commit() {
       if (recordEditor.inert) return;
@@ -195,6 +282,12 @@ function editRecord(isPet, original) {
         const data = await snapshot((rows, stores) => {
           if (isPet && !rows.customers.some(c => c.id === row.customerId)) throw new Error('Missing customer');
           writeRow(rows, stores, isPet ? 'pets' : 'customers', row, original);
+          for (const pet of pets) {
+            const previous = originals.get(pet.id);
+            if (previous !== pet && JSON.stringify(previous) !== JSON.stringify(pet)) {
+              writeRow(rows, stores, 'pets', pet, previous);
+            }
+          }
         });
         profileId = isPet ? row.customerId : row.id;
         applySnapshot(data);
@@ -210,12 +303,12 @@ function editRecord(isPet, original) {
     else commit();
   };
   recordEditor.showModal();
-  recordEditor.scrollTop = 0;
+  recordEditor.firstElementChild.scrollTop = 0;
 }
 
-function duplicate(row, isPet) {
+function duplicate(row, isPet, pets = petsByOwner.get(row.customerId)) {
   const sameName = item => searchKey(item.name) === searchKey(row.name);
-  if (isPet) return petsByOwner.get(row.customerId).some(sameName);
+  if (isPet) return pets.some(sameName);
   const phone = contactNumber(row.phone);
   return customers.some(c => sameName(c) || (phone && contactNumber(c.phone) === phone));
 }

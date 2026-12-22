@@ -180,7 +180,7 @@ settings.onclose = () => {
 };
 document.querySelector('#settingsButton').onclick = () => {
   settings.showModal();
-  settings.scrollTop = 0;
+  settings.firstElementChild.scrollTop = 0;
 };
 document.querySelector('#exportAll').onclick = () => perform(requestBackup, 'Έλεγξε τις Λήψεις. Αν λείπει το αρχείο, δοκίμασε ξανά.');
 backupFile.onchange = () => perform(previewRestore, 'Η ανάγνωση απέτυχε. Δοκίμασε ξανά.');
