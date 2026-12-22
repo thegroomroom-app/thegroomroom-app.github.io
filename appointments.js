@@ -6,6 +6,7 @@ async function loadAppointments() {
   const status = document.querySelector('#loadStatus');
   try {
     database = await openCalendar();
+    watchChanges();
     applySnapshot(await snapshot());
     status.hidden = true;
     document.querySelector('#create').disabled = false;
@@ -27,6 +28,8 @@ const booking = document.querySelector('#booking');
 const fields = booking.elements;
 const details = document.querySelector('#details');
 const confirmation = document.querySelector('#confirmAction');
+const saveError = document.querySelector('#saveError');
+const defaultSaveError = saveError.querySelector('p').textContent;
 const errorText = document.querySelector('#error');
 let current = null;
 
@@ -124,8 +127,10 @@ function showDetails(a) {
   document.querySelector('#complete').hidden = a.status !== 'scheduled';
   document.querySelector('#cancel').hidden = a.status === 'cancelled';
   document.querySelector('#restore').hidden = a.status === 'scheduled';
-  details.showModal();
-  details.firstElementChild.scrollTop = 0;
+  if (!details.open) {
+    details.showModal();
+    details.firstElementChild.scrollTop = 0;
+  }
 }
 
 function ask(title, message, action, proceed, sideBySide = false, backLabel = 'Επιστροφή') {
@@ -189,12 +194,16 @@ async function persistAppointment(candidate, openSms, link) {
         conflict = otherBookings(rows.appointments, candidate.date, candidate.id)
           .find(a => overlaps(a, candidate.start, candidate.duration));
       }
-      if (conflict) return;
+      if (conflict) {
+        if (current) originalIndex(rows.appointments, current);
+        return false;
+      }
       if (link) saveLink(rows, stores, candidate, link);
       writeRow(rows, stores, 'appointments', candidate, current);
     });
-  } catch {
-    document.querySelector('#saveError').showModal();
+  } catch (error) {
+    saveError.querySelector('p').textContent = error instanceof RecordConflict ? conflictMessage : defaultSaveError;
+    saveError.showModal();
     return;
   } finally {
     modal.inert = false;
@@ -204,7 +213,7 @@ async function persistAppointment(candidate, openSms, link) {
   if (conflict) {
     render();
     if (editor.open) {
-      updateSchedule();
+      updateSchedule(true);
       finish.scrollIntoView({block: 'center'});
     } else {
       const notice = document.querySelector('#restoreConflict');

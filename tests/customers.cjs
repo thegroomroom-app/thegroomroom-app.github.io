@@ -931,6 +931,7 @@ async function test() {
     await testDialogs(browser,url);
     await testRecordChanges(browser,url);
     await testCustomerPets(browser,url);
+    await require('./tabs.cjs')(browser,url);
     await testServices(browser,url);
     await testHours(browser,url);
   } finally {

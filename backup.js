@@ -121,9 +121,12 @@ function totals(data) {
   return data.appointments.length + ' ραντεβού, ' + data.customers.length + ' πελάτες, ' + data.pets.length + ' κατοικίδια';
 }
 
-async function replaceAll(data) {
+async function replaceAll(data, before) {
   // Η εκκαθάριση και όλες οι προσθήκες πρέπει να ολοκληρωθούν μαζί.
   await snapshot((rows, stores) => {
+    if (collections.some(name => JSON.stringify(rows[name]) !== JSON.stringify(before[name]))) {
+      throw new RecordConflict();
+    }
     for (const name of collections) {
       stores[name].clear();
       for (const record of data[name]) stores[name].add(record);
@@ -155,7 +158,7 @@ async function previewRestore() {
     '\nΤώρα: ' + totals(before) + '\nΜετά: ' + totals(backup.data) +
     (backup.legacy ? '\nΠαλαιό JSON χωρίς πελατολόγιο. Θα αφαιρεθούν όλες οι υπάρχουσες καρτέλες.' : '') +
     '\nΔεν υπάρχει αναίρεση. Για να κρατήσεις πρώτα αντίγραφο, επίλεξε Επιστροφή.',
-    'Αντικατάσταση όλων', () => perform(() => replaceAll(backup.data), 'Η επαναφορά απέτυχε. Τα προηγούμενα δεδομένα διατηρήθηκαν.'));
+    'Αντικατάσταση όλων', () => perform(() => replaceAll(backup.data, before), 'Η επαναφορά απέτυχε. Τα προηγούμενα δεδομένα διατηρήθηκαν.'));
 }
 
 async function perform(action, errorMessage) {
@@ -164,7 +167,10 @@ async function perform(action, errorMessage) {
   settings.querySelector('.close').disabled = true;
   report('Παρακαλώ περίμενε…');
   try { await action(); }
-  catch { report(errorMessage, true); }
+  catch (error) {
+    report(error instanceof RecordConflict ?
+      'Τα δεδομένα άλλαξαν σε άλλη καρτέλα. Δεν έγινε επαναφορά. Επίλεξε ξανά το αντίγραφο και έλεγξε τα νέα πλήθη.' : errorMessage, true);
+  }
   finally {
     controls.disabled = false;
     settings.querySelector('.close').disabled = false;

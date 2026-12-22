@@ -262,6 +262,7 @@ function enableCalendarSwipe() {
   let start, animation, incoming, heightAnimation;
 
   function reset() {
+    const active = !!start;
     if (animation) {
       animation.onfinish = null;
       animation.cancel();
@@ -270,6 +271,7 @@ function enableCalendarSwipe() {
     incoming?.remove();
     if (start) start.track.style.transform = '';
     start = animation = incoming = heightAnimation = null;
+    if (active) queueMicrotask(resumeRefresh);
   }
 
   function settle(side = 0) {
@@ -391,12 +393,75 @@ function enableCalendarSwipe() {
   editor.addEventListener('close', reset);
   window.addEventListener('blur', reset);
   window.addEventListener('resize', reset);
-  document.addEventListener('visibilitychange', reset);
-  return reset;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) reset();
+  });
+  return {reset, active: () => !!start};
 }
-const resetSwipe = enableCalendarSwipe();
-document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) render();
-});
+const {reset: resetSwipe, active: swipeActive} = enableCalendarSwipe();
+
+// Coalesce foreground events and commits. Never replace a live swipe track or
+// change the original record behind a pending confirmation.
+let refreshPending = false;
+let refreshing = false;
+let lastDay = dayKey(today());
+function requestRefresh() {
+  refreshPending = true;
+  resumeRefresh();
+}
+
+function refreshBlocked() {
+  return swipeActive() || (details.open && confirmation.open);
+}
+
+function resumeRefresh() {
+  if (!refreshPending || refreshing || refreshBlocked()) return;
+  refreshing = true;
+  setTimeout(async () => {
+    try {
+      if (refreshBlocked()) return;
+      refreshPending = false;
+      const data = await snapshot();
+      if (refreshBlocked()) {
+        refreshPending = true;
+        return;
+      }
+      const day = dayKey(today());
+      if (day !== lastDay || collections.some(key =>
+        JSON.stringify(data[key]) !== JSON.stringify(displayedData[key]))) {
+        refreshViews(data);
+        lastDay = day;
+      }
+    } catch (error) {
+      console.warn('Αποτυχία ανανέωσης δεδομένων', error);
+    } finally {
+      refreshing = false;
+      resumeRefresh();
+    }
+  }, 0);
+}
+confirmation.addEventListener('close', resumeRefresh);
+
+function refreshViews(data) {
+  const positions = [agenda, directory, booking, byId('existing'), details.firstElementChild, suggestions]
+    .map(node => [node,node.scrollTop]);
+  applySnapshot(data);
+  render();
+  if (editor.open) {
+    // Keep current as the optimistic-lock baseline, including after a restore.
+    updateSchedule(true);
+    if (!picker.hidden) renderMonthGrid(monthGrid, monthStart);
+    if (suggestions.childElementCount) {
+      const query = current ? linkQuery : fields.customer;
+      customerResults(suggestions, query.value, selectCustomer);
+    }
+  } else if (details.open && !saving) {
+    const latest = appointments.find(a => a.id === current.id);
+    if (!latest) details.close();
+    else if (JSON.stringify(latest) !== JSON.stringify(current)) showDetails(latest);
+  }
+  for (const [node,top] of positions) node.scrollTop = top;
+}
+
 render();
 document.addEventListener('DOMContentLoaded', loadAppointments);

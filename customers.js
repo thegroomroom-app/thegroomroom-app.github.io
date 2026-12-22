@@ -8,10 +8,12 @@ let customers = [];
 let petsByOwner = new Map();
 let searchIndex = new Map();
 let profileId = null;
+let displayedData;
 
 function applySnapshot(data) {
+  displayedData = data;
   appointments = data.appointments;
-  customers = data.customers.sort((a, b) => a.name.localeCompare(b.name, 'el'));
+  customers = [...data.customers].sort((a, b) => a.name.localeCompare(b.name, 'el'));
   petsByOwner = new Map(customers.map(c => [c.id, []]));
   for (const pet of data.pets) petsByOwner.get(pet.customerId).push(pet);
   byId('customerCount').textContent = customers.length;
@@ -280,7 +282,7 @@ function editRecord(isPet, original) {
       recordEditor.inert = true;
       try {
         const data = await snapshot((rows, stores) => {
-          if (isPet && !rows.customers.some(c => c.id === row.customerId)) throw new Error('Missing customer');
+          if (isPet && !rows.customers.some(c => c.id === row.customerId)) throw new RecordConflict();
           writeRow(rows, stores, isPet ? 'pets' : 'customers', row, original);
           for (const pet of pets) {
             const previous = originals.get(pet.id);
@@ -293,8 +295,10 @@ function editRecord(isPet, original) {
         applySnapshot(data);
         recordEditor.close();
         autoBackup();
-      } catch {
-        byId('recordError').textContent = 'Δεν αποθηκεύτηκε. Έλεγξε τα στοιχεία και δοκίμασε ξανά.';
+      } catch (error) {
+        byId('recordError').textContent = error instanceof RecordConflict ? conflictMessage :
+          'Δεν αποθηκεύτηκε. Έλεγξε τα στοιχεία και δοκίμασε ξανά.';
+        byId('recordError').scrollIntoView({block:'nearest'});
       } finally {
         recordEditor.inert = false;
       }
@@ -308,7 +312,7 @@ function editRecord(isPet, original) {
 
 function duplicate(row, isPet, pets = petsByOwner.get(row.customerId)) {
   const sameName = item => searchKey(item.name) === searchKey(row.name);
-  if (isPet) return pets.some(sameName);
+  if (isPet) return pets?.some(sameName);
   const phone = contactNumber(row.phone);
   return customers.some(c => sameName(c) || (phone && contactNumber(c.phone) === phone));
 }
@@ -438,6 +442,6 @@ function saveLink(data, stores, candidate, {customer, pet}) {
   if (pet) writeRow(data, stores, 'pets', pet);
   if (!data.customers.some(c => c.id === candidate.customerId) ||
       !data.pets.some(p => p.id === candidate.petId && p.customerId === candidate.customerId)) {
-    throw new Error('Invalid appointment link');
+    throw new RecordConflict();
   }
 }
