@@ -41,17 +41,22 @@ function switchView(showWeek) {
 dayView.onclick = () => switchView(false);
 weekView.onclick = () => switchView(true);
 
-function renderAgenda(start) {
-  agenda.replaceChildren();
+function weekStart(date) {
+  return shift(date, -((date.getUTCDay() + 6) % 7));
+}
+
+function renderAgenda(page, choice) {
+  page.replaceChildren();
   if (!document.querySelector('#loadStatus').hidden) return;
+  const start = weekStart(choice);
   for (let i = 0; i < (weekly ? 7 : 1); i++) {
-    const date = weekly ? shift(start, i) : selected;
+    const date = weekly ? shift(start, i) : choice;
     const key = dayKey(date);
     const records = appointments.filter(a => a.date === key).sort((a,b) => a.start - b.start);
     const active = records.filter(a => a.status !== 'cancelled');
     const section = document.createElement('section');
     section.className = weekly ? 'summary' : 'daily';
-    if (+date === +selected) section.classList.add('selected');
+    if (+date === +choice) section.classList.add('selected');
     const heading = document.createElement(weekly ? 'button' : 'div');
     heading.className = 'heading';
     appendText(heading, 'strong', fullDate.format(date));
@@ -71,7 +76,7 @@ function renderAgenda(start) {
       if (cancelled.length) appendText(section, 'h3', 'Ακυρωμένα ραντεβού');
       cancelled.forEach(a => section.append(appointmentCard(a)));
     }
-    agenda.append(section);
+    page.append(section);
   }
 }
 
@@ -136,10 +141,15 @@ function renderTimeline(section, active) {
 }
 
 function render() {
-  const start = shift(selected, -((selected.getUTCDay() + 6) % 7));
+  resetSwipe();
+  renderAgenda(agenda, selected);
+  renderWeekBar();
+}
+
+function renderWeekBar() {
+  const start = weekStart(selected);
   const now = today();
   document.querySelector('#range').textContent = rangeLabel(start, shift(start, 6));
-  renderAgenda(start);
   days.replaceChildren();
   labels.forEach((label, index) => {
     const date = shift(start, index);
@@ -173,35 +183,52 @@ const monthGrid = document.querySelector('#monthGrid');
 const monthName = new Intl.DateTimeFormat('el-GR', {month: 'long', year: 'numeric', timeZone: 'UTC'});
 let monthStart;
 
+function shiftedMonth(offset) {
+  const date = new Date(monthStart);
+  date.setUTCMonth(date.getUTCMonth() + offset, 1);
+  return date;
+}
+
 function showMonth(offset) {
-  monthStart.setUTCMonth(monthStart.getUTCMonth() + offset, 1);
+  resetSwipe();
+  monthStart = shiftedMonth(offset);
+  renderMonthTitle();
+  renderMonthGrid(monthGrid, monthStart);
+}
+
+function renderMonthTitle() {
   document.querySelector('#monthTitle').textContent = monthName.format(monthStart);
   document.querySelector('#backMonth').disabled = monthStart.getUTCFullYear() === 1 && monthStart.getUTCMonth() === 0;
   document.querySelector('#forwardMonth').disabled = monthStart.getUTCFullYear() === 9999 && monthStart.getUTCMonth() === 11;
-  monthGrid.replaceChildren();
-  labels.forEach(label => appendText(monthGrid, 'span', label));
+}
+
+function renderMonthGrid(grid, first) {
+  grid.replaceChildren();
+  labels.forEach(label => appendText(grid, 'span', label));
   const now = today();
   const choice = new Date(fields.date.value);
-  for (let date = monthStart; date.getUTCMonth() === monthStart.getUTCMonth(); date = shift(date, 1)) {
+  for (let date = first; date.getUTCMonth() === first.getUTCMonth(); date = shift(date, 1)) {
     const button = document.createElement('button');
     button.type = 'button';
     button.textContent = date.getUTCDate();
-    if (date === monthStart) button.style.gridColumnStart = (date.getUTCDay() + 6) % 7 + 1;
+    if (date === first) button.style.gridColumnStart = (date.getUTCDay() + 6) % 7 + 1;
     markDate(button, date, choice, now);
     button.onclick = () => chooseDate(date);
-    monthGrid.append(button);
+    grid.append(button);
   }
 }
 
-function chooseDate(date) {
+function chooseDate(date, keepStart = false) {
+  resetSwipe();
   fields.date.value = dayKey(date);
   dateChoice.textContent = fullDate.format(date) + ' ' + date.getUTCFullYear();
   picker.hidden = true;
   dateChoice.setAttribute('aria-expanded', 'false');
-  updateSchedule();
+  updateSchedule(keepStart);
 }
 
 dateChoice.onclick = () => {
+  resetSwipe();
   picker.hidden = !picker.hidden;
   dateChoice.setAttribute('aria-expanded', String(!picker.hidden));
   if (!picker.hidden) {
@@ -213,9 +240,161 @@ document.querySelector('#backMonth').onclick = () => showMonth(-1);
 document.querySelector('#forwardMonth').onclick = () => showMonth(1);
 document.querySelector('#pickToday').onclick = () => chooseDate(today());
 
-document.querySelector('#prev').onclick = () => { selected = shift(selected, -7); render(); };
-document.querySelector('#next').onclick = () => { selected = shift(selected, 7); render(); };
+function moveSelection(offset) {
+  selected = shift(selected, offset);
+  render();
+}
+
+document.querySelector('#prev').onclick = () => moveSelection(-7);
+document.querySelector('#next').onclick = () => moveSelection(7);
 document.querySelector('#today').onclick = () => { selected = today(); render(); };
+
+// Drag only the current page. Build a destination only after a committed release.
+function enableCalendarSwipe() {
+  const viewport = document.querySelector('#agendaViewport');
+  const monthViewport = document.querySelector('#monthViewport');
+  const agendaTrack = document.querySelector('#agendaTrack');
+  const monthTrack = document.querySelector('#monthTrack');
+  const bookingViewport = document.querySelector('#bookingViewport');
+  const bookingTrack = document.querySelector('#bookingTrack');
+  const translate = x => 'translate3d(' + x + 'px,0,0)';
+  const edge = 32;
+  let start, animation, incoming, heightAnimation;
+
+  function reset() {
+    if (animation) {
+      animation.onfinish = null;
+      animation.cancel();
+    }
+    heightAnimation?.cancel();
+    incoming?.remove();
+    if (start) start.track.style.transform = '';
+    start = animation = incoming = heightAnimation = null;
+  }
+
+  function settle(side = 0) {
+    if (!start || animation) return;
+    if (!start.dragging || document.hidden) return reset();
+    const {month, track, width, offset, scrollTop} = start;
+    if (month && side && document.querySelector(side < 0 ? '#backMonth' : '#forwardMonth').disabled)
+      side = 0;
+    const to = -side * width;
+    const duration = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 :
+      Math.min(260, 145 + Math.abs(to - offset) * 0.32);
+    const timing = {duration, easing:'cubic-bezier(.22,.7,.25,1)', fill:'forwards'};
+    if (track === bookingTrack && side) {
+      const next = shift(new Date(fields.date.value), side);
+      if (next.getUTCFullYear() < 1 || next.getUTCFullYear() > 9999) return settle();
+      // Reuse the live fields. Switch sides only while fully outside the viewport.
+      const exit = -side * (width + 4);
+      animation = track.animate([
+        {transform: translate(offset), easing:'ease-in'},
+        {transform: translate(exit), offset:0.4},
+        {transform: translate(-exit), offset:0.4, easing:timing.easing},
+        {transform: translate(0)}
+      ], {...timing, easing:'linear'});
+      animation.onfinish = () => {
+        chooseDate(next, true);
+        editor.scrollTop = scrollTop;
+      };
+      return;
+    }
+    let date;
+    if (side) {
+      date = month ? shiftedMonth(side) : shift(selected, side * (weekly ? 7 : 1));
+      incoming = document.createElement('div');
+      incoming.className = month ? 'monthPage' : 'agendaPage';
+      incoming.inert = true;
+      incoming.style.left = side * 100 + '%';
+      if (month) renderMonthGrid(incoming, date);
+      else renderAgenda(incoming, date);
+      track.append(incoming);
+      if (month) {
+        // Months may have four, five or six rows.
+        heightAnimation = track.animate([
+          {height: monthGrid.getBoundingClientRect().height + 'px'},
+          {height: incoming.getBoundingClientRect().height + 'px'}
+        ], timing);
+      } else incoming.scrollTop = scrollTop;
+      // Enter at the viewport edge, without popping into the space exposed by the drag.
+      incoming.animate([{transform: translate(-offset)}, {transform: translate(0)}], timing);
+    }
+    animation = track.animate([{transform: translate(offset)}, {transform: translate(to)}], timing);
+    animation.onfinish = () => {
+      if (incoming) {
+        const top = incoming.scrollTop;
+        (month ? monthGrid : agenda).replaceChildren(...incoming.children);
+        if (month) {
+          monthStart = date;
+          renderMonthTitle();
+        } else {
+          agenda.scrollTop = top;
+          selected = date;
+          renderWeekBar();
+        }
+      }
+      reset();
+    };
+  }
+
+  document.addEventListener('touchstart', event => {
+    if (event.touches.length !== 1) return settle();
+    if (animation) return;
+    if (start) reset(); // A previous contact may have ended outside the window.
+    const month = monthViewport.contains(event.target) && editor.open && !picker.hidden;
+    const formDay = editor.open && picker.hidden && bookingViewport.contains(event.target) &&
+      !event.target.closest('input:not([type=radio]), textarea, select, [contenteditable], #suggestions') &&
+      !document.querySelector('dialog[open]:not(#editor)');
+    if (!month && !formDay && (!event.target.closest('#agendaViewport, #days') ||
+        document.querySelector('dialog[open]'))) return;
+    const {clientX: x, clientY: y, identifier} = event.touches[0];
+    if (x <= edge || x >= innerWidth - edge || y >= innerHeight - edge) return;
+    const surface = formDay ? bookingViewport : month ? monthViewport : viewport;
+    const scroller = month || formDay ? editor : agenda;
+    start = {x, y, identifier, month, scroller, scrollTop: scroller.scrollTop,
+      track: formDay ? bookingTrack : month ? monthTrack : agendaTrack,
+      width: surface.getBoundingClientRect().width, offset: 0};
+  }, {passive: true});
+
+  function trackMovement(event) {
+    if (!start || animation) return;
+    const touch = event.touches[0];
+    const dx = touch.clientX - start.x;
+    const dy = Math.abs(touch.clientY - start.y);
+    if (start.scroller.scrollTop !== start.scrollTop) return settle();
+    if (!start.dragging) {
+      if (dy > 10 && dy >= Math.abs(dx)) return reset();
+      if (Math.abs(dx) < 12 || Math.abs(dx) < 2 * dy) return;
+      start.dragging = true;
+    }
+    if (event.cancelable) event.preventDefault();
+    start.offset = Math.max(-start.width, Math.min(start.width, dx));
+    start.track.style.transform = translate(start.offset);
+  }
+  for (const surface of [viewport, days, monthViewport, bookingViewport]) {
+    surface.addEventListener('touchmove', trackMovement, {passive: false});
+  }
+  document.addEventListener('touchcancel', () => settle(), {passive: true});
+  document.addEventListener('touchend', event => {
+    if (!start || animation) return;
+    const touch = event.changedTouches[0];
+    const blocked = start.scroller === editor
+      ? !editor.open || start.month === picker.hidden || document.querySelector('dialog[open]:not(#editor)')
+      : document.querySelector('dialog[open]');
+    if (!start.dragging || event.touches.length || touch.identifier !== start.identifier ||
+        start.scroller.scrollTop !== start.scrollTop || blocked) return settle();
+    if (event.cancelable) event.preventDefault();
+    const dx = touch.clientX - start.x;
+    const dy = touch.clientY - start.y;
+    settle(Math.abs(dx) >= 56 && Math.abs(dx) >= 2 * Math.abs(dy) ? -Math.sign(dx) : 0);
+  }, {passive: false});
+  editor.addEventListener('close', reset);
+  window.addEventListener('blur', reset);
+  window.addEventListener('resize', reset);
+  document.addEventListener('visibilitychange', reset);
+  return reset;
+}
+const resetSwipe = enableCalendarSwipe();
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) render();
 });

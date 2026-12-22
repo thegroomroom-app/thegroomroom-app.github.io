@@ -270,7 +270,7 @@ function showSlotInfo(start, duration, conflicts) {
   popup.scrollTop = 0;
 }
 
-function updateSchedule() {
+function updateSchedule(keepStart = false) {
   const start = readStart();
   const duration = fields.duration.valueAsNumber;
   const valid = validDuration(duration);
@@ -282,7 +282,7 @@ function updateSchedule() {
 
   const conflict = busy.find(a => overlaps(a, start, duration));
   const rejected = valid && Number.isInteger(start) && (!fitsDay(start, duration) || conflict);
-  if (rejected) fields.start.value = '';
+  if (rejected && !keepStart) fields.start.value = '';
   const pending = fields.duration.value === '' && !fields.duration.validity.badInput;
   finish.classList.toggle('danger', (!pending && !valid) || Boolean(rejected));
   if (pending) finish.textContent = 'Επίλεξε ή συμπλήρωσε διάρκεια';

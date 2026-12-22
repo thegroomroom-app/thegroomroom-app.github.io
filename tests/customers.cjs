@@ -45,7 +45,7 @@ async function testServices(browser, url) {
   await context.setOffline(true);
   assert((await page.goto(url)).fromServiceWorker());
   await page.waitForSelector('#create:enabled');
-  assert.equal(await page.innerText('header small'),'v0.9.3');
+  assert.equal(await page.innerText('header small'),'v0.9.4');
   assert.deepEqual(await page.evaluate(() => snapshot()),before);
   await page.locator('#agenda .free').first().tap();
   assert.equal(await page.inputValue('#booking [name=duration]'),'');
@@ -114,7 +114,7 @@ async function testHours(browser, url) {
   await p.waitForSelector('#create:enabled');
   const data = () => p.evaluate(() => snapshot());
   assert.deepEqual(await data(),before);
-  assert.equal(await p.innerText('header small'),'v0.9.3');
+  assert.equal(await p.innerText('header small'),'v0.9.4');
   const bounds = async () => {
     const times = await p.locator('.timeline time').allTextContents();
     return [times[0],times.at(-1)];
@@ -295,7 +295,7 @@ async function test() {
     await context.setOffline(true);
     assert((await p.goto(url)).fromServiceWorker());
     await p.waitForSelector('#create:enabled');
-    assert.equal(await p.innerText('header small'),'v0.9.3');
+    assert.equal(await p.innerText('header small'),'v0.9.4');
     assert.deepEqual(await data(),{appointments:legacy.records,customers:[],pets:[]});
     assert.equal(await p.evaluate(() => database.version),2);
     await p.locator('#agenda .card').first().click();

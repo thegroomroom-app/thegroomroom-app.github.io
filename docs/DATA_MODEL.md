@@ -1,4 +1,4 @@
-# The Groom Room — Μοντέλο δεδομένων v0.9.3
+# The Groom Room — Μοντέλο δεδομένων v0.9.4
 
 ## IndexedDB
 

@@ -19,7 +19,7 @@ const files = ['index.html', 'style.css', 'storage.js', 'appointments.js', 'cale
 const previous = Object.fromEntries(files.filter(f => !['offline.js','customers.js'].includes(f)).map(f =>
   [f, execFileSync('git', ['show', '8463aaa:' + f], {cwd: root})]));
 const current = Object.fromEntries([...files, 'sw.js'].map(f => [f, read(f)]));
-const next = {...current, 'index.html': current['index.html'].toString().replace('v0.9.3', 'TEST-NEXT'),
+const next = {...current, 'index.html': current['index.html'].toString().replace('v0.9.4', 'TEST-NEXT'),
   'calendar.js': current['calendar.js'].toString().replace(/\r\n/g, '\n') + '\nwindow.nextCalendar = true;\n'};
 Object.assign(next, generate(f => next[f]));
 let release = previous;
@@ -223,7 +223,7 @@ async function test() {
       assert(await open(other));
       await page.waitForFunction(n => window.failedUpdates > n, before);
       assert(attempts > count);
-      assert.equal(await other.innerText('header small'), 'v0.9.3');
+      assert.equal(await other.innerText('header small'), 'v0.9.4');
       assert.equal(await other.evaluate(() => window.nextCalendar), undefined);
       fault = 'offline';
       await context.setOffline(true);
