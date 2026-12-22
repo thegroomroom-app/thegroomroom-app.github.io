@@ -228,7 +228,7 @@ dl { margin-top: 0 }
 main[hidden], #booking label[hidden], #directory[hidden], #petChoices:empty, #chosen:empty, #suggestions:empty { display: none }
 #directory { flex: 1; min-height: 0; overflow-y: auto; overflow-wrap: anywhere; padding: 0 2px 16px }
 .directoryBar, #chosen { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap }
-.directoryBar button, #chosen button, .transcription { color: var(--green); padding: 0 6px; font-size: .9rem }
+.directoryBar button, #chosen button { color: var(--green); padding: 0 6px; font-size: .9rem }
 #newCustomer { background: var(--green); color: white; padding: 0 14px }
 #customerCount { display: inline-block; vertical-align: middle; padding: 2px 9px; border-radius: 16px; background: #e0efe7; color: var(--green); font-size: .85rem }
 #directoryQuery { margin: 10px 0 14px }
@@ -262,4 +262,3 @@ main[hidden], #booking label[hidden], #directory[hidden], #petChoices:empty, #ch
 #petChoices button { padding: 0 12px; color: var(--green); background: #e7f3ed; overflow-wrap: anywhere }
 #petChoices [aria-pressed=true] { color: white; background: var(--green) }
 #booking input[readonly] { background: #f5f8f5; color: var(--muted) }
-.transcription { text-align: left; overflow-wrap: anywhere }

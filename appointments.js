@@ -29,7 +29,6 @@ const details = document.querySelector('#details');
 const confirmation = document.querySelector('#confirmAction');
 const errorText = document.querySelector('#error');
 let current = null;
-let initialValues;
 
 function dayKey(date) {
   return date.toISOString().slice(0, 10);
@@ -129,7 +128,7 @@ function showDetails(a) {
   details.scrollTop = 0;
 }
 
-function ask(title, message, action, proceed, sideBySide = false) {
+function ask(title, message, action, proceed, sideBySide = false, backLabel = 'Επιστροφή') {
   confirmation.classList.toggle('sideBySide', sideBySide);
   confirmation.querySelector('h2').textContent = title;
   confirmation.querySelector('p').textContent = message;
@@ -139,8 +138,21 @@ function ask(title, message, action, proceed, sideBySide = false) {
     confirmation.close();
     proceed();
   };
+  const back = confirmation.querySelector('.close');
+  back.textContent = backLabel;
   confirmation.showModal();
-  confirmation.querySelector('.close').focus();
+  back.focus();
+}
+
+// Capture the populated form once per opening. Successful saves bypass cancel.
+function protectChanges(modal, readState, busy, confirmDiscard) {
+  const initial = readState();
+  modal.oncancel = event => {
+    event.preventDefault();
+    if (busy()) return;
+    if (readState() === initial) modal.close();
+    else confirmDiscard(() => modal.close());
+  };
 }
 
 function overlaps(a, start, duration) {
@@ -213,7 +225,8 @@ async function persistAppointment(candidate, openSms, link) {
 }
 
 function values() {
-  const result = Object.fromEntries([...new FormData(booking)].map(([key, value]) => [key, value.trim()]));
+  const result = Object.fromEntries([...new FormData(booking)].map(([key, value]) =>
+    [key, key === 'customer' || key === 'pet' ? value : value.trim()]));
   // An older free-text service remains unchanged until a radio is selected.
   if (!result.service && current) result.service = current.service;
   return result;
@@ -376,7 +389,8 @@ function openEditor(a, freeStart, customer, pet) {
   saveSms.hidden = Boolean(a);
   saveSms.disabled = true;
   initLink(a, customer, pet);
-  initialValues = bookingState();
+  protectChanges(editor, bookingState, () => saving, discard =>
+    ask('Απόρριψη αλλαγών;', 'Οι αλλαγές στη φόρμα θα χαθούν.', 'Απόρριψη', discard));
   editor.showModal();
   editor.scrollTop = 0;
   editor.querySelector('.close').focus();
@@ -408,7 +422,7 @@ booking.onsubmit = event => {
   const openSms = event.submitter === saveSms;
   if (openSms && (current || !contactNumber(a.phone))) return;
   for (const field of booking.querySelectorAll('[required]')) {
-    if (!a[field.name] || !field.validity.valid) {
+    if (!a[field.name]?.trim() || !field.validity.valid) {
       return invalid(field, 'Συμπλήρωσε σωστά το πεδίο «' + field.labels[0].firstChild.textContent + '».');
     }
   }
@@ -428,17 +442,10 @@ details.oncancel = event => {
   if (saving) event.preventDefault();
 };
 
-editor.oncancel = event => {
-  event.preventDefault();
-  if (saving) return;
-  if (bookingState() === initialValues) editor.close();
-  else ask('Απόρριψη αλλαγών;', 'Οι αλλαγές στη φόρμα θα χαθούν.', 'Απόρριψη', () => editor.close());
-};
-
 for (const button of document.querySelectorAll('.close')) {
   button.onclick = () => {
     const modal = button.closest('dialog');
-    if (modal === editor) editor.requestClose();
+    if (modal === editor || modal.id === 'recordEditor') modal.requestClose();
     else modal.close();
   };
 }

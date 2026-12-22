@@ -52,38 +52,6 @@ function findCustomers(query) {
     searchIndex.get(c.id).some(item => item.key.includes(token) || (sound && item.sound.includes(sound)))));
 }
 
-const greekLetters = {
-  a:'α', b:'μπ', c:'κ', d:'δ', e:'ε', f:'φ', g:'γ', h:'η', i:'ι', j:'τζ',
-  k:'κ', l:'λ', m:'μ', n:'ν', o:'ο', p:'π', q:'κ', r:'ρ', s:'σ', t:'τ',
-  u:'ου', v:'β', w:'ω', x:'χ', y:'υ', z:'ζ',
-  th:'θ', ch:'χ', ps:'ψ', ks:'ξ', ou:'ου', gi:'γι', yi:'γι', mp:'μπ', nt:'ντ'
-};
-
-function suggestGreek(input, creating) {
-  const proposal = document.createElement('button');
-  proposal.type = 'button';
-  proposal.className = 'transcription';
-  input.closest('label').after(proposal);
-  let greek;
-  function refresh() {
-    proposal.hidden = true;
-    if (!creating()) return;
-    const value = input.value.trim();
-    greek = plain(value).replace(/th|ch|ps|ks|ou|gi|yi|mp|nt|[a-z]/g, c => greekLetters[c])
-      .replace(/σ(?=\s|$)/g, 'ς').replace(/(^|[\s-])[α-ω]/g, part => part.toUpperCase());
-    proposal.hidden = input.readOnly || !/^[a-z '’-]+$/i.test(value) || !/[a-z]/i.test(value) ||
-      greek.length > input.maxLength;
-    proposal.textContent = 'Χρήση ελληνικών · ' + greek;
-  }
-  proposal.onclick = () => {
-    input.value = greek;
-    input.dispatchEvent(new Event('input', {bubbles: true}));
-    input.focus();
-  };
-  input.addEventListener('input', refresh);
-  return refresh;
-}
-
 function action(parent, label, handler, className = '') {
   const button = document.createElement('button');
   button.type = 'button';
@@ -193,10 +161,7 @@ byId('newCustomer').onclick = () => editRecord(false);
 byId('newPet').onclick = () => editRecord(true);
 
 const recordName = recordForm.elements.namedItem('name');
-let editingRecord;
-const refreshRecord = suggestGreek(recordName, () => !editingRecord);
 function editRecord(isPet, original) {
-  editingRecord = !!original;
   recordForm.reset();
   byId('recordError').textContent = '';
   byId('recordTitle').textContent = isPet ? (original ? 'Επεξεργασία κατοικιδίου' : 'Νέο κατοικίδιο')
@@ -211,11 +176,16 @@ function editRecord(isPet, original) {
       if (field) field.value = value;
     }
   }
-  refreshRecord();
+  // FormData excludes the disabled fields belonging to the other record type.
+  const recordState = () => JSON.stringify([...new FormData(recordForm)]);
+  protectChanges(recordEditor, recordState, () => recordEditor.inert, discard =>
+    ask('Μη αποθηκευμένες αλλαγές',
+      'Οι αλλαγές που πραγματοποίησες δεν έχουν αποθηκευτεί. Θέλεις να τις απορρίψεις;',
+      'Απόρριψη αλλαγών', discard, false, 'Συνέχεια επεξεργασίας'));
   recordForm.onsubmit = event => {
     event.preventDefault();
-    const row = Object.fromEntries([...new FormData(recordForm)].map(([k,v]) => [k,v.trim()]));
-    if (!row.name) return recordName.focus();
+    const row = Object.fromEntries([...new FormData(recordForm)].map(([k,v]) => [k,k === 'name' ? v : v.trim()]));
+    if (!row.name.trim()) return recordName.focus();
     row.id = original?.id ?? crypto.randomUUID();
     if (isPet) row.customerId = profileId;
     async function commit() {
@@ -261,9 +231,6 @@ let link;
 fields.customer.addEventListener('input', () => {
   if (!current && !link.customerId) lookup(fields.customer);
 });
-const refreshCustomer = suggestGreek(fields.customer, () => !current && !link.customerId && !suggestions.childElementCount);
-const refreshPet = suggestGreek(fields.pet, () => !current && !link.petId);
-
 function bookingState() {
   return JSON.stringify([values(), link]);
 }
@@ -338,8 +305,6 @@ function renderLink() {
     if (current && !link.petId && !link.newPet) appendText(choices, 'p', 'Επίλεξε κατοικίδιο για τη σύνδεση.');
   }
   saveSms.disabled = Boolean(current) || !contactNumber(fields.phone.value);
-  refreshCustomer();
-  refreshPet();
 }
 
 function lookup(input) {

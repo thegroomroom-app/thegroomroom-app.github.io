@@ -20,6 +20,129 @@ const server = http.createServer((req,res) => {
   res.end(release.get(name));
 });
 
+async function testRecordChanges(browser, url) {
+  release = current;
+  const context = await browser.newContext({viewport:{width:360,height:740}});
+  context.setDefaultTimeout(5000);
+  const page = await context.newPage();
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const click = selector => page.click(selector);
+  const escape = () => page.keyboard.press('Escape');
+  const data = () => page.evaluate(() => snapshot());
+  const values = () => page.evaluate(() => Object.fromEntries(new FormData(recordForm)));
+  const fill = async row => {
+    for (const [key,value] of Object.entries(row)) await page.fill('#recordForm [name='+key+']',value);
+  };
+  async function closed() {
+    await page.waitForSelector('#recordEditor',{state:'hidden'});
+    assert(await page.isHidden('#confirmAction'));
+  }
+  async function prompt() {
+    await page.waitForSelector('#confirmAction[open]');
+    assert.equal(await page.innerText('#confirmAction h2'),'Μη αποθηκευμένες αλλαγές');
+    assert.equal(await page.innerText('#confirmAction p'),
+      'Οι αλλαγές που πραγματοποίησες δεν έχουν αποθηκευτεί. Θέλεις να τις απορρίψεις;');
+    assert.equal(await page.innerText('#confirmAction .close'),'Συνέχεια επεξεργασίας');
+    assert.equal(await page.innerText('#confirmAction .primary'),'Απόρριψη αλλαγών');
+    assert(await page.evaluate(() => document.activeElement === confirmation.querySelector('.close')));
+  }
+  try {
+    await page.goto(url);
+    await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+    await context.setOffline(true);
+    await click('#customersButton');
+    for (const pet of [false,true]) {
+      for (const editing of [false,true]) {
+        const open = pet ? (editing ? '#petList .entry' : '#newPet') : (editing ? '#editCustomer' : '#newCustomer');
+        const suffix = editing ? 'EDIT' : 'NEW';
+        const row = pet
+          ? {name:'  LoUna  '+suffix+' ',breed:'BREED '+suffix,grooming:'G '+suffix,behavior:'B '+suffix,needs:'N '+suffix}
+          : {name:'  MaRiA  '+suffix+' ',phone:editing ? '00000001' : '00000000',notes:'NOTES '+suffix};
+        const before = await data();
+        await click(open);
+        const initial = await values();
+        await click('#recordEditor .close');
+        await closed();
+        await click(open);
+        await escape();
+        await closed();
+
+        await click(open);
+        await fill(row);
+        assert.equal(await page.getByText(/Χρήση ελληνικών/).count(),0);
+        await fill(initial);
+        await escape();
+        await closed();
+
+        await click(open);
+        await fill(row);
+        await click('#recordEditor .close');
+        await prompt();
+        await click('#confirmAction .close');
+        assert.deepEqual(await values(),row);
+        await escape();
+        await prompt();
+        await escape();
+        await page.waitForSelector('#confirmAction',{state:'hidden'});
+        assert.deepEqual(await values(),row);
+        await page.evaluate(() => recordEditor.requestClose());
+        await prompt();
+        await click('#confirmAction .primary');
+        await closed();
+        assert.deepEqual(await data(),before);
+
+        await click(open);
+        assert.deepEqual(await values(),initial);
+        await fill(row);
+        // Abort a real transaction after the write succeeds, then retry normally.
+        await page.evaluate(method => {
+          const proto = IDBObjectStore.prototype;
+          const write = proto[method];
+          proto[method] = function(...args) {
+            proto[method] = write;
+            const request = write.apply(this,args);
+            request.addEventListener('success',() => this.transaction.abort());
+            return request;
+          };
+        }, editing ? 'put' : 'add');
+        await click('#recordForm .primary');
+        await page.waitForSelector('#recordError:not(:empty)');
+        assert.deepEqual(await data(),before);
+        assert.deepEqual(await values(),row);
+        await escape();
+        await prompt();
+        await click('#confirmAction .close');
+        assert.deepEqual(await values(),row);
+        await click('#recordForm .primary');
+        await closed();
+        const saved = (await data())[pet ? 'pets' : 'customers'];
+        assert.equal(saved.length,1);
+        for (const [key,value] of Object.entries(row)) assert.equal(saved[0][key],value);
+        console.log('PASS offline record guard, revert, discard, abort and retry:',pet ? 'pet' : 'customer',suffix);
+      }
+    }
+    await click('#backList');
+    for (const key of ['ΜΑΡΙΑ','Λούνα','luna']) {
+      await page.fill('#directoryQuery',key);
+      assert.equal(await page.locator('#matches .entry').count(),1,key);
+    }
+    // The shared dialog must restore its original labels for other actions.
+    await click('#home');
+    await click('#create');
+    await page.fill('#booking [name=notes]','TEST');
+    await escape();
+    await page.waitForSelector('#confirmAction[open]');
+    assert.equal(await page.innerText('#confirmAction h2'),'Απόρριψη αλλαγών;');
+    assert.equal(await page.innerText('#confirmAction .close'),'Επιστροφή');
+    await click('#confirmAction .primary');
+    assert(await page.isHidden('#editor'));
+    assert.deepEqual(errors,[]);
+  } finally {
+    await context.close();
+  }
+}
+
 async function testServices(browser, url) {
   release = new Map([...current.keys()].map(f => [f, execFileSync('git',['show','1c97a43:' + f],{cwd:root})]));
   const context = await browser.newContext({viewport:{width:390,height:844},hasTouch:true});
@@ -312,15 +435,14 @@ async function test() {
     await click('#newCustomer');
     await fill('#recordForm [name=name]','Maria');
     assert.equal(await p.inputValue('#recordForm [name=name]'),'Maria');
-    await click('#recordForm .transcription');
-    assert.equal(await p.inputValue('#recordForm [name=name]'),'Μαρια');
+    assert.equal(await p.getByText(/Χρήση ελληνικών/).count(),0);
     await form('#recordForm',{name:'Μαρία Παπαδοπούλου',phone:'+1 202 555 0100',notes:'TEST'});
     assert.equal(await p.getAttribute('#profileCall','href'),'tel:+12025550100');
     assert(await p.isHidden('#historyPet'));
     for (const name of ['Λούνα','Μόκα']) {
       await click('#newPet');
       await fill('#recordForm [name=name]','Louna');
-      assert(await p.isVisible('#recordForm .transcription'));
+      assert.equal(await p.getByText(/Χρήση ελληνικών/).count(),0);
       await form('#recordForm',{name,breed:'TEST',grooming:'G',behavior:'B',needs:'N'});
       assert.equal(await p.isVisible('#historyPet'),name === 'Μόκα');
     }
@@ -337,7 +459,6 @@ async function test() {
     await fill('#directoryQuery','unknown');
     assert.equal(await count('#matches button'),0);
     assert.equal(await p.innerText('#customerCount'),'1');
-    assert.equal(await count('.transcription:visible'),0);
     await fill('#directoryQuery','');
     await click('#matches button');
     await click('#bookCustomer');
@@ -381,9 +502,9 @@ async function test() {
     assert.match(await p.innerText('#agenda'),/Μαρία/);
     await click('#create');
     await fill('#booking [name=customer]','Antonis');
-    assert.equal(await count('#booking .transcription:visible'),1);
+    assert.equal(await p.getByText(/Χρήση ελληνικών/).count(),0);
+    assert.equal(await p.inputValue('#booking [name=customer]'),'Antonis');
     await fill('#booking [name=customer]','moka');
-    assert.equal(await count('#booking .transcription:visible'),0);
     const height = (await p.locator('#suggestions button').boundingBox()).height;
     assert(height >= 44 && height <= 56);
     await click('#suggestions button');
@@ -392,7 +513,7 @@ async function test() {
     await p.locator('#petChoices button',{hasText:'Μόκα'}).click();
     await fits();
     await form('#booking',{duration:'60',start:'12:00',service:'Καλλωπισμός',price:'0'});
-    console.log('PASS customer, two pets, phone, optional transcription, Greeklish search, autocomplete and direct booking');
+    console.log('PASS customer, two pets, phone, Greeklish search, autocomplete and direct booking');
 
     const before = await data();
     await p.locator('#agenda .card').first().click();
@@ -423,11 +544,11 @@ async function test() {
     await fits();
     await click('#editCustomer');
     await fill('#recordForm [name=name]','Maria');
-    assert(await p.isHidden('#recordForm .transcription'));
+    assert.equal(await p.getByText(/Χρήση ελληνικών/).count(),0);
     await form('#recordForm',{name:'TEST CURRENT',phone:''});
     await p.locator('#petList button',{hasText:'Λούνα'}).click();
     await fill('#recordForm [name=name]','Louna');
-    assert(await p.isHidden('#recordForm .transcription'));
+    assert.equal(await p.getByText(/Χρήση ελληνικών/).count(),0);
     await form('#recordForm',{name:'TEST PET'});
     assert.equal(await p.inputValue('#historyPet'),petId);
     assert.equal(await count('#historyList button'),2);
@@ -435,7 +556,7 @@ async function test() {
     await click('#matches button');
     assert.equal(await p.inputValue('#historyPet'),'');
     assert.equal(await count('#historyList button'),3);
-    console.log('PASS total, compact search, creation-only transcription, quick booking, pet filter and historical prices');
+    console.log('PASS total, compact search, quick booking, pet filter and historical prices');
     assert.deepEqual((await data()).appointments,linked.appointments);
     await click('#bookCustomer');
     await click('#petChoices button:last-of-type');
@@ -443,8 +564,17 @@ async function test() {
     assert.equal((await data()).pets.length,3);
     await click('#home');
     await click('#create');
-    await form('#booking',{duration:'60',start:'14:00',customer:'New TEST',pet:'TEST D',service:'Μπάνιο'});
+    const customerName = '  NeW  TEST ', petName = '  TeSt-D ';
+    await fill('#booking [name=customer]',customerName);
+    await fill('#booking [name=pet]',petName);
+    assert.equal(await p.getByText(/Χρήση ελληνικών/).count(),0);
+    await form('#booking',{duration:'60',start:'14:00',service:'Μπάνιο'});
     const saved = await data();
+    const visit = saved.appointments.find(a => a.start === 840);
+    assert.equal(visit.customer,customerName);
+    assert.equal(visit.pet,petName);
+    assert.equal(saved.customers.find(c => c.id === visit.customerId).name,customerName);
+    assert.equal(saved.pets.find(pet => pet.id === visit.petId).name,petName);
     assert.equal(saved.customers.length,2);
     assert.equal(saved.pets.length,4);
     assert.equal(saved.appointments.length,6);
@@ -571,6 +701,7 @@ async function test() {
     assert.deepEqual(errors,[]);
     console.log('PASS distinct same-name and shared-phone customers, explicit card from legacy visit');
     await context.close();
+    await testRecordChanges(browser,url);
     await testServices(browser,url);
     await testHours(browser,url);
   } finally {
